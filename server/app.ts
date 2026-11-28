@@ -32,9 +32,8 @@ import {
   sendRequestSchema,
   fileContentsQuerySchema,
   themeRequestSchema,
-  DEFAULT_TAB_SIZE,
-  TOKEN_HEADER,
-} from '../shared/types.ts'
+} from '../shared/schemas.ts'
+import { DEFAULT_TAB_SIZE, TOKEN_HEADER } from '../shared/types.ts'
 import type {
   DiffHashResponse,
   DiffResponse,

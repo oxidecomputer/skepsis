@@ -11,7 +11,7 @@
 // added, but removing or changing one is a major version.
 
 import { spawn } from 'node:child_process'
-import type { DiffArgs, SendRequest } from '../shared/types.ts'
+import type { DiffArgs } from '../shared/types.ts'
 import { displayCommand } from './displayCommand.ts'
 
 export interface SendPayload {
@@ -48,7 +48,7 @@ export interface SendPayload {
 export function buildPayload(
   diffSource: DiffArgs,
   root: string,
-  input: SendRequest,
+  input: Omit<SendPayload, 'version' | 'root' | 'diff' | 'prompt'>,
 ): SendPayload {
   const base = {
     version: 1 as const,

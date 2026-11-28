@@ -38,7 +38,10 @@ reviews; regenerate it with `npm run build` when checking package behavior.
 library's. `server/` is the Hono API (`app.ts` builds it, `main.ts` serves it
 for the CLI), `src/` is the frontend (`App.tsx` is all of it, plus
 `styles.css`), `shared/` holds types and constants both sides import, and
-`e2e/` is Playwright. Unit tests live beside their subject as `*.test.ts`.
+`e2e/` is Playwright. `shared/types.ts` has no run-time imports, which oxlint
+enforces, so importing a type or constant from it loads nothing else. The zod
+request schemas are in `shared/schemas.ts`. Unit tests live beside their
+subject as `*.test.ts`.
 
 ## Things that aren't obvious from the code
 

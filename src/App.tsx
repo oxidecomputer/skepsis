@@ -47,11 +47,10 @@ import type {
 } from '@pierre/diffs'
 import { THEME_MODES, TOKEN_HEADER } from '../shared/types.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
+import type { CommentRequest, SendRequest } from '../shared/schemas.ts'
 import type {
-  CommentRequest,
   DiffHashResponse,
   DiffResponse,
-  SendRequest,
   ErrorResponse,
   FileContentsResponse,
   ThemeMode,
