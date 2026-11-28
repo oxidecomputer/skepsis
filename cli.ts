@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
+import { urlOpenCommand } from './core/openCommand.ts'
 import { DEFAULT_TAB_SIZE, LOOPBACK } from './shared/types.ts'
 import type { DiffArgs } from './shared/types.ts'
 
@@ -102,28 +103,23 @@ const hostname = opts.host
 // off.
 const openCmd = opts.openCmd || null
 const send = opts.send || null
-if (send && !LOOPBACK.has(hostname === '::1' ? '[::1]' : hostname)) {
-  fail(
-    `--send runs a command on request from the page, so it needs a loopback\n` +
-      `--host (localhost, 127.0.0.1 or ::1), not ${hostname}.`,
-  )
-}
-
 const cwd = process.cwd()
+const files = program.processedArgs[0]
 
-let diffSource: DiffArgs
-try {
-  diffSource = buildDiffSource({
-    cwd,
-    vcs: opts.git ? 'git' : detectVcs(cwd),
-    revisions: opts.revisions,
-    from: opts.from,
-    to: opts.to,
-    interdiff: opts.interdiff,
-    files: program.processedArgs[0],
-  })
-} catch (err) {
-  fail((err as Error).message)
+function resolveDiffSource(): DiffArgs {
+  try {
+    return buildDiffSource({
+      cwd,
+      vcs: opts.git ? 'git' : detectVcs(cwd),
+      revisions: opts.revisions,
+      from: opts.from,
+      to: opts.to,
+      interdiff: opts.interdiff,
+      files,
+    })
+  } catch (err) {
+    fail((err as Error).message)
+  }
 }
 
 const children: ReturnType<typeof spawn>[] = []
@@ -155,75 +151,72 @@ function requireCheckoutRoot(): string {
   return checkoutRoot
 }
 
-process.on('SIGINT', () => cleanup())
-process.on('SIGTERM', () => cleanup())
+async function startBrowser() {
+  if (send && !LOOPBACK.has(hostname === '::1' ? '[::1]' : hostname)) {
+    fail(
+      `--send runs a command on request from the page, so it needs a loopback\n` +
+        `--host (localhost, 127.0.0.1 or ::1), not ${hostname}.`,
+    )
+  }
+  const diffSource = resolveDiffSource()
 
-const checkoutRoot = opts.dev ? requireCheckoutRoot() : undefined
-// Imported here, after the early exits (--help, a bad flag, a diff source that
-// fails to resolve), so that they don't load Hono and the rest of the server.
-// oxlint-disable-next-line no-restricted-imports
-const { startServer } = await import('./server/main.ts')
-// In development Vite owns the browser-facing port and proxies API requests
-// to this server, so leave the API on an ephemeral port. In the packaged app
-// the API server also serves the UI and can bind the requested port directly.
-const { port: apiPort, token } = await startServer({
-  diffSource,
-  cwd,
-  hostname,
-  port: opts.dev ? undefined : opts.port,
-  poll: opts.poll,
-  send,
-  tabSize: opts.tabSize,
-}).catch((err: Error) => {
-  console.error(err.message)
-  return cleanup(1)
-})
+  process.on('SIGINT', () => cleanup())
+  process.on('SIGTERM', () => cleanup())
 
-function urlOpenCommand(url: string): { cmd: string; args: string[] } {
-  // "$1" rather than splicing the URL into the command, so the shell never
-  // parses it.
-  if (openCmd) return { cmd: 'sh', args: ['-c', `${openCmd} "$1"`, 'sh', url] }
-  switch (process.platform) {
-    case 'darwin':
-      return { cmd: 'open', args: [url] }
-    case 'win32':
-      return { cmd: 'cmd', args: ['/c', 'start', '', url] }
-    default:
-      return { cmd: 'xdg-open', args: [url] }
+  const checkoutRoot = opts.dev ? requireCheckoutRoot() : undefined
+  // Loaded dynamically so that a run that exits early (--help, a bad flag, or
+  // an invalid diff source) never loads Hono and the server.
+  const { startServer } = await import('./server/main.ts')
+  // In development Vite owns the browser-facing port and proxies API requests
+  // to this server, so leave the API on an ephemeral port. In the packaged app
+  // the API server also serves the UI and can bind the requested port directly.
+  const { port: apiPort, token } = await startServer({
+    diffSource,
+    cwd,
+    hostname,
+    port: opts.dev ? undefined : opts.port,
+    poll: opts.poll,
+    send,
+    tabSize: opts.tabSize,
+  }).catch((err: Error) => {
+    console.error(err.message)
+    return cleanup(1)
+  })
+
+  // Only auto-open a browser when bound to localhost. With any other host,
+  // the user is likely on a remote dev box and the browser lives elsewhere
+  // — opening locally would just spawn an unwanted browser.
+  const shouldAutoOpen = opts.open && hostname === 'localhost'
+
+  if (opts.dev) {
+    const viteArgs = ['vite', '--host', hostname]
+    if (opts.port) viteArgs.push('--port', String(opts.port), '--strictPort')
+    // Vite resolves a string --open against its own URL, fragment included.
+    if (shouldAutoOpen) viteArgs.push('--open', `/#token=${token}`)
+    const vite = spawn('npx', viteArgs, {
+      cwd: checkoutRoot,
+      stdio: 'inherit',
+      env: { ...process.env, API_HOST: hostname, API_PORT: String(apiPort) },
+    })
+    children.push(vite)
+  } else if (shouldAutoOpen) {
+    const url = `http://localhost:${apiPort}/#token=${token}`
+    const { cmd, args } = urlOpenCommand(url, openCmd)
+    // A custom command's stderr shows, since a typo there is the user's to fix.
+    const opener = spawn(cmd, args, {
+      detached: true,
+      stdio: ['ignore', 'ignore', openCmd ? 'inherit' : 'ignore'],
+    })
+    // The URL is already printed on server startup, so a failed system opener
+    // (e.g. no xdg-open on illumos) needs no message — swallow the error and
+    // carry on.
+    opener.on('error', () => {})
+    if (openCmd)
+      opener.on('exit', (code) => {
+        if (code) console.error(`The open command exited with status ${code}`)
+      })
+    opener.unref()
   }
 }
 
-// Only auto-open a browser when bound to localhost. With any other host,
-// the user is likely on a remote dev box and the browser lives elsewhere
-// — opening locally would just spawn an unwanted browser.
-const shouldAutoOpen = opts.open && hostname === 'localhost'
-
-if (opts.dev) {
-  const viteArgs = ['vite', '--host', hostname]
-  if (opts.port) viteArgs.push('--port', String(opts.port), '--strictPort')
-  // Vite resolves a string --open against its own URL, fragment included.
-  if (shouldAutoOpen) viteArgs.push('--open', `/#token=${token}`)
-  const vite = spawn('npx', viteArgs, {
-    cwd: checkoutRoot,
-    stdio: 'inherit',
-    env: { ...process.env, API_HOST: hostname, API_PORT: String(apiPort) },
-  })
-  children.push(vite)
-} else if (shouldAutoOpen) {
-  const url = `http://localhost:${apiPort}/#token=${token}`
-  const { cmd, args } = urlOpenCommand(url)
-  // A custom command's stderr shows, since a typo there is the user's to fix.
-  const opener = spawn(cmd, args, {
-    detached: true,
-    stdio: ['ignore', 'ignore', openCmd ? 'inherit' : 'ignore'],
-  })
-  // The URL is already printed on server startup, so a failed system opener
-  // (e.g. no xdg-open on illumos) needs no message — swallow the error and
-  // carry on.
-  opener.on('error', () => {})
-  if (openCmd)
-    opener.on('exit', (code) => {
-      if (code) console.error(`The open command exited with status ${code}`)
-    })
-  opener.unref()
-}
+await startBrowser()

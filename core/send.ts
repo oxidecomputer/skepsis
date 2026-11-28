@@ -45,10 +45,13 @@ export interface SendPayload {
   prompt: string
 }
 
+/** What the page sends: where the comment is, and what it says */
+export type SendInput = Omit<SendPayload, 'version' | 'root' | 'diff' | 'prompt'>
+
 export function buildPayload(
   diffSource: DiffArgs,
   root: string,
-  input: Omit<SendPayload, 'version' | 'root' | 'diff' | 'prompt'>,
+  input: SendInput,
 ): SendPayload {
   const base = {
     version: 1 as const,
