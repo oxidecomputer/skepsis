@@ -6,11 +6,10 @@
  * Copyright Oxide Computer Company
  */
 
-// The Markdown preview: the new side of the cursor's Markdown file, laid out by markdown.ts and
-// scrolled in a panel. The file comes from disk where it is there, else from the hunks' added and
-// context lines. Images are shown through images.ts. Imported on first use.
-import { readFileSync } from 'node:fs'
-import { dirname, isAbsolute, resolve } from 'node:path'
+// Scrollable Markdown preview panel for the current file (new side, or old side for deleted files).
+// Loads content from the git blob, falling back to disk for working-tree files and then to the hunk
+// lines. Layout is handled by markdown.ts and images by images.ts. Imported lazily on first use.
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Grid, Rect } from './grid.ts'
 import { colorize, langOf, load } from './highlight.ts'
@@ -18,56 +17,69 @@ import { cellsFor, describe, readPicture, type Images, type Picture } from './im
 import { layout, type DocLine } from './markdown.ts'
 import type { Patch } from './patch.ts'
 import { colors, style } from './theme.ts'
+import { blob, readRegular, repoRoot } from './wholeFile.ts'
 
 export const isMarkdown = (path: string) => /\.(md|markdown|mdx)$/i.test(path)
 
 export class Preview {
   file = -1
+  #patch?: Patch
   text = ''
-  dir = process.cwd()
+  /** Directory of the previewed file, used to resolve relative links and images. */
+  dir: string
   top = 0
   lines: DocLine[] = []
   /** What the lines were laid out for: width, cell size, and whether images can be shown. */
   #laid = ''
   #pictures: Picture[] = []
   images: Images
+  #cwd: string
 
-  constructor(images: Images) {
+  constructor(images: Images, cwd = process.cwd()) {
     this.images = images
+    this.#cwd = this.dir = cwd
   }
 
   /** Loads file `fi` of `patch` and any lexers required by its fenced code blocks. */
   async show(patch: Patch, fi: number) {
-    if (fi === this.file) return
-    this.file = fi
-    this.top = 0
-    this.#laid = ''
+    if (fi === this.file && patch === this.#patch) return
+    ;[this.file, this.#patch, this.top] = [fi, patch, 0]
     const f = patch.files[fi]
-    if (!f || !isMarkdown(f.path)) {
-      this.text = `${f ? `*${f.path} is not a Markdown file.*\n\n` : ''}Put the cursor on a Markdown file to preview it. On an image file, m shows its old and new versions.`
-      return
-    }
-    let text: string
-    try {
-      text = readFileSync(f.path, 'utf8')
-      this.dir = dirname(resolve(f.path))
-    } catch {
-      text = f.hunks
-        .map((h) =>
-          patch.hunks[h]!.lines.filter((l) => l.kind === 'ctx' || l.kind === 'add')
-            .map((l) => l.text)
-            .join('\n'),
-        )
-        .join('\n\n')
-      this.dir = process.cwd()
-    }
+    if (!f || !isMarkdown(f.path))
+      return this.#show(
+        `${f ? `*${f.path} is not a Markdown file.*\n\n` : ''}Put the cursor on a Markdown file to preview it. On an image file, m shows its old and new versions.`,
+      )
+    const path = join(repoRoot(this.#cwd), f.path)
+    // For deleted files, preview the old version from oldBlob or removed hunk lines.
+    const old = f.deleted
+    const data = old
+      ? await blob(f.oldBlob, this.#cwd)
+      : ((await blob(f.newBlob, this.#cwd)) ?? readRegular(path))
+    const shown = old ? 'del' : 'add'
+    const text =
+      (old ? `*${f.path} was deleted. This is its last version.*\n\n` : '') +
+      (data?.toString('utf8') ??
+        f.hunks
+          .map((h) =>
+            patch.hunks[h]!.lines.filter((l) => l.kind === 'ctx' || l.kind === shown)
+              .map((l) => l.text)
+              .join('\n'),
+          )
+          .join('\n\n'))
     await load([...text.matchAll(/^\s*```+\s*([\w+-]+)/gm)].map((m) => langOf(`x.${m[1]}`)))
-    if (this.file === fi) this.text = text
+    if (this.file !== fi || this.#patch !== patch) return
+    this.dir = dirname(path)
+    this.#show(text)
+  }
+
+  #show(text: string) {
+    this.text = text
+    this.#laid = ''
   }
 
   /** Lay the text out for `width`, if it changed since the last time. */
   layOut(width: number, cell: [number, number] | undefined, graphics: boolean) {
-    const key = `${width} ${cell} ${graphics} ${this.text.length}`
+    const key = `${width} ${cell} ${graphics}`
     if (key === this.#laid) return
     this.#laid = key
     this.#pictures = []

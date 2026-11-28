@@ -6,15 +6,21 @@
  * Copyright Oxide Computer Company
  */
 
-// Syntax colors from Pierre Highlights, one hunk side at a time, with only the lexers of the
-// languages in use loaded (each is a small WebAssembly module). The hunks on the first screen are
-// colored before the first frame; the rest in slices of about 4 ms between input events.
-// SKEPSIS_HIGHLIGHT=off turns colors off.
+// Syntax highlighting via Pierre Highlights, loading only the WASM lexer modules needed for
+// languages present in the diff. Hunks are first highlighted in isolation (initial viewport before
+// the first frame, the rest in ~4 ms slices between input events), then re-highlighted from full
+// old/new file contents (read by wholeFile.ts) so hunks starting inside multi-line strings or
+// comments get accurate colors. Set SKEPSIS_HIGHLIGHT=off to disable.
 import { existsSync } from 'node:fs'
-import type { Highlighter, Theme, createHighlighter } from '@pierre/highlights/core'
+import type {
+  Highlighter,
+  Theme,
+  ThemedToken,
+  createHighlighter,
+} from '@pierre/highlights/core'
 // Not in the package's exports, so imported by path.
 import languages from '../node_modules/@pierre/highlights/dist/languages.js'
-import type { Hunk, Line, Patch } from './patch.ts'
+import { expandTabs, type Hunk, type Line, type Patch, type Side } from './patch.ts'
 import { BOLD, ITALIC, UNDERLINE } from './grid.ts'
 import { hex } from './theme.ts'
 
@@ -146,26 +152,35 @@ const FONT_STYLES = [
   [4, UNDERLINE],
 ] as const
 
-function tokenize({ h, theme }: Lexer, lang: string, lines: Line[]) {
-  if (!lines.length) return
-  const { tokens } = h.codeToTokens(lines.map((l) => l.text).join('\n'), {
-    lang: lang as never,
-    theme: theme as never,
-  })
-  tokens.forEach((line, i) => {
-    if (!lines[i]) return
-    const spans: number[] = []
-    let at = 0
-    for (const t of line) {
-      at += t.content.length
-      let c = t.color ? colorOf.get(t.color) : -1
-      if (c === undefined) colorOf.set(t.color!, (c = hex(t.color!)))
-      let attr = 0
-      for (const [bit, a] of FONT_STYLES) if ((t.fontStyle ?? 0) & bit) attr |= a
-      spans.push(at, c, attr)
-    }
-    lines[i].syntax = spans
-  })
+/** Tokenizes `texts` joined with newlines and returns one token array per line. */
+const tokensOf = ({ h, theme }: Lexer, lang: string, texts: string[]) =>
+  texts.length
+    ? h.codeToTokens(texts.join('\n'), { lang: lang as never, theme: theme as never })
+        .tokens
+    : []
+
+/** Converts a line's themed tokens into flat `Line.syntax` [end, color, attr] triples. */
+function spansOf(line: ThemedToken[] = []): number[] {
+  const spans: number[] = []
+  let at = 0
+  for (const t of line) {
+    at += t.content.length
+    let c = t.color ? colorOf.get(t.color) : -1
+    if (c === undefined) colorOf.set(t.color!, (c = hex(t.color!)))
+    let attr = 0
+    for (const [bit, a] of FONT_STYLES) if ((t.fontStyle ?? 0) & bit) attr |= a
+    spans.push(at, c, attr)
+  }
+  return spans
+}
+
+function tokenize(lexer: Lexer, lang: string, lines: Line[]) {
+  const tokens = tokensOf(
+    lexer,
+    lang,
+    lines.map((l) => l.text),
+  )
+  lines.forEach((l, i) => (l.syntax = spansOf(tokens[i])))
 }
 
 /** Highlights a fenced code block for language `fence`, returning per-line `Line.syntax` arrays if
@@ -174,11 +189,9 @@ export function colorize(text: string, fence: string): number[][] | undefined {
   const lang = langOf(`x.${fence}`)
   const lexer = lexerOf(lang)
   if (!lexer) return undefined
-  const lines = text
-    .split('\n')
-    .map((t) => ({ kind: 'ctx', text: t, old: 0, new: 0 }) as Line)
-  tokenize(lexer, lang!, lines)
-  return lines.map((l) => l.syntax ?? [])
+  const texts = text.split('\n')
+  const tokens = tokensOf(lexer, lang!, texts)
+  return texts.map((_, i) => spansOf(tokens[i]))
 }
 
 /** Highlights both sides of hunk `h` if its lexer is loaded. Returns true when finished or when the
@@ -190,17 +203,49 @@ export function highlightHunk(patch: Patch, h: Hunk): boolean {
   if (lang && !lexer) return false
   done.add(h)
   if (!lexer) return true
-  tokenize(
-    lexer,
-    lang!,
-    h.lines.filter((l) => l.kind === 'del' || l.kind === 'ctx'),
-  )
-  tokenize(
-    lexer,
-    lang!,
-    h.lines.filter((l) => l.kind === 'add' || l.kind === 'ctx'),
-  )
+  tokenize(lexer, lang!, sideLines(h, 'old'))
+  tokenize(lexer, lang!, sideLines(h, 'new'))
   return true
+}
+
+/** Returns a hunk's context lines together with either its removed or added lines. */
+const sideLines = (h: Hunk, side: Side) =>
+  h.lines.filter((l) => l.kind === 'ctx' || l.kind === (side === 'old' ? 'del' : 'add'))
+
+/** Re-highlights file `fi`'s hunks from full old/new file contents so hunks starting inside
+ * multi-line strings or comments match the surrounding file. Only applies to hunks whose lines
+ * match the file at their line numbers. Others keep their hunk-only highlighting. Returns indices
+ * of hunks whose tokens changed, or undefined if the lexer is not loaded. */
+export function upgrade(
+  patch: Patch,
+  fi: number,
+  contents: [string | undefined, string | undefined],
+): number[] | undefined {
+  const lang = langOf(patch.files[fi]!.path)
+  const lexer = lexerOf(lang)
+  if (!lexer) return undefined
+  if (contents.every((c) => c === undefined)) return []
+  const hunks = patch.files[fi]!.hunks.map((h) => patch.hunks[h]!)
+  for (const h of hunks) highlightHunk(patch, h)
+  const before = hunks.map((h) => h.lines.map((l) => l.syntax))
+  // Process the new side last so context lines use new-side colors.
+  ;(['old', 'new'] as const).forEach((side, s) => {
+    if (contents[s] === undefined) return
+    const file = contents[s]
+      .split('\n')
+      .map((l) => expandTabs(l.replace(/\r$/, ''), patch.tabSize))
+    const same = hunks.filter((h) =>
+      sideLines(h, side).every((l) => file[l[side] - 1] === l.text),
+    )
+    const last = Math.max(0, ...same.flatMap((h) => sideLines(h, side).map((l) => l[side])))
+    // Only tokenize up to the highest line number referenced by a matching hunk.
+    const tokens = tokensOf(lexer, lang!, file.slice(0, last))
+    for (const h of same)
+      for (const l of sideLines(h, side)) l.syntax = spansOf(tokens[l[side] - 1])
+  })
+  return patch.files[fi]!.hunks.filter((_, i) =>
+    hunks[i]!.lines.some((l, j) => `${l.syntax}` !== `${before[i]![j]}`),
+  )
 }
 
 /** Highlights all hunks in ~4 ms slices, yielding to input between slices, then calls `onDone`. */

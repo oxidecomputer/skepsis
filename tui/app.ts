@@ -331,7 +331,7 @@ export class App {
       return this.effects.redraw()
     }
     const [{ Preview }] = await Promise.all([import('./preview.ts'), this.#imageModule()])
-    this.preview ??= new Preview(this.images!)
+    this.preview ??= new Preview(this.images!, this.cwd)
     await this.preview.show(this.patch, this.view.file)
     this.focus = 'preview'
     this.effects.redraw()
@@ -339,12 +339,12 @@ export class App {
 
   async #showImage() {
     const f = this.patch.files[this.view.file]!
-    const { oldPicture, readPicture } = await this.#imageModule()
+    const { oldPicture, newPicture } = await this.#imageModule()
     this.image = {
       name: f.path,
       sides: [
-        ['old', oldPicture(f)],
-        ['new', readPicture(f.path)],
+        ['old', await oldPicture(f, this.cwd)],
+        ['new', await newPicture(f, this.cwd)],
       ],
     }
     this.effects.redraw()

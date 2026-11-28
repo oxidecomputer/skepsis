@@ -186,11 +186,20 @@ changed on disk · N files · r refresh" and the changed files until you press
 `r`, or until the diff changes back. In a comment box, `r` is typed as text, so
 close the box first.
 
+Syntax colors come first from each hunk's own lines, then from the whole file
+once skepsis has read both versions, by the blob ids in the patch or, for a git
+working tree, from disk. So a hunk that starts inside a multi-line string or
+block comment isn't colored inside out. Hunks keep their own colors when a
+version's lines don't match the hunk, when the file is over 512 KB or minified,
+or when the patch is printed because it fits on one screen.
+
 Press `?` for the keys. Besides moving, folding, and searching, there's side by
 side (`s`, automatic from 160 columns), a files panel (`b`), a fuzzy file picker
 (`ctrl-p`), and text selection with the mouse, copied when you let go. `m` shows
 the cursor's file rendered: a Markdown preview, with images in terminals that
 support the kitty graphics protocol, or an image file's old and new versions.
+The new version is the one in the diff, from the repository, or for a git
+working tree, from disk.
 Outside a search, `n` and `p` go to the next and previous file. In a search,
 `n` and `N` go to the next and previous match. `ctrl-c` quits, as `q` does.
 While the patch is still coming, it also stops the command writing it, as it

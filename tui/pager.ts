@@ -15,6 +15,7 @@ import { buildPayload, oneAtATime, runSend } from '../core/send.ts'
 import { App } from './app.ts'
 import { Grid } from './grid.ts'
 import type { Follow } from './follow.ts'
+import type { Upgrades } from './wholeFile.ts'
 import { highlightAll, highlightHunk, langOf, load, pierre } from './highlight.ts'
 import { InputParser } from './input.ts'
 import type { TuiOptions } from './main.ts'
@@ -92,9 +93,12 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     cwd,
   )
   const view = app.view
+  /** Background whole-file highlighter, initialized after the first frame. */
+  let upgrades: Upgrades | undefined
   // Read view.patch on each call, since `r` or a change on disk replaces the patch shown.
   view.highlight = (h) => {
     const p = view.patch
+    upgrades?.now(p.hunks[h]!.file)
     if (!highlightHunk(p, p.hunks[h]!))
       void load([langOf(p.files[p.hunks[h]!.file]!.path)]).then(() => redraw?.())
   }
@@ -130,6 +134,8 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     const grid = app.draw()
     term.draw(grid, pending + app.out)
     pending = ''
+    // Trigger whole-file highlighting for newly visible or unfolded files.
+    void upgrades?.kick()
   }
   term.start((data) => {
     for (const e of parser.feed(data)) {
@@ -148,9 +154,9 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   })
   redraw()
   mark('first-frame')
-  // After the first frame, so that none of it delays that: as a pager, the diff the parent
-  // printed; the viewed marks, which as a pager are those of the diffs shown in the directory
-  // skepsis runs in, as the page's are; and then following the diff.
+  // Defer secondary work until after the first frame: infer the parent diff source in pager mode,
+  // load viewed marks for cwd (shared with the web UI), start whole-file highlighting, and enable
+  // diff polling.
   void (async () => {
     if (!source) source = (await import('./source.ts')).parentDiff(cwd) ?? null
     mark('source')
@@ -162,6 +168,16 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     }
     mark('marks')
     redraw!()
+    // Start after marks load so viewed (and thus folded) files are deferred until opened.
+    const { Upgrades } = await import('./wholeFile.ts')
+    upgrades = new Upgrades(
+      view,
+      cwd,
+      redraw!,
+      mark,
+      Boolean(source?.toWorkingCopy && !source.interdiff),
+    )
+    void upgrades.kick()
     if (!source) return
     follow = new (await import('./follow.ts')).Follow(
       app,

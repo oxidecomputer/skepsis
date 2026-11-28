@@ -392,6 +392,27 @@ it('a list item wrapped to three lines or more shows each of its lines once', ()
   ).toBe(words)
 })
 
+it('m on a deleted Markdown file previews its old version, saying it was deleted', async () => {
+  const deleted = [
+    'diff --git a/gone.md b/gone.md',
+    'deleted file mode 100644',
+    'index 4360953..0000000',
+    '--- a/gone.md',
+    '+++ /dev/null',
+    '@@ -1,3 +0,0 @@',
+    '-# Deleted Doc',
+    '-',
+    '-This file was removed.',
+    '',
+  ].join('\n')
+  const run = await open(deleted, { width: 100, height: 12 })
+  await run.type('m')
+  const screen = run.screen()
+  expect(screen).toMatch(/gone\.md was deleted/)
+  expect(screen).toContain('Deleted Doc')
+  expect(screen).toContain('This file was removed.')
+})
+
 it('the image view keeps the labels of images narrower than them apart', async () => {
   const image = [
     'diff --git a/dot.png b/dot.png',

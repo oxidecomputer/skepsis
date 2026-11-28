@@ -11,10 +11,11 @@
 // placement. The terminal displays it wherever its placeholder cells appear in the grid. Images
 // scroll, clip, and get overwritten like ordinary text. Imported lazily on first use.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Grid } from './grid.ts'
 import type { FileDiff } from './patch.ts'
+import { blob, readRegular, repoRoot } from './wholeFile.ts'
 
 /** The first of kitty's row and column diacritics (gen/rowcolumn-diacritics.txt). */
 const DIACRITICS = [
@@ -50,10 +51,11 @@ export function picture(name: string, data: Uint8Array): Picture {
   return { name, data, px: png ? [dv.getUint32(16), dv.getUint32(20)] : undefined }
 }
 
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
 export function readPicture(path: string): Picture | undefined {
-  return existsSync(path)
-    ? picture(path.slice(path.lastIndexOf('/') + 1), readFileSync(path))
-    : undefined
+  const data = readRegular(path)
+  return data && picture(nameOf(path), data)
 }
 
 /** Computes cell dimensions `[cols, rows]` at native size, or scaled down to fit `maxW` ×
@@ -130,21 +132,18 @@ export class Images {
   }
 }
 
-/** An image file's old version: `$SKEPSIS_OLD_ROOT/<path>`, or the blob on the patch's `index`
- * line, read with `git cat-file`. */
-export function oldPicture(f: FileDiff): Picture | undefined {
+/** Loads the old version of an image from `$SKEPSIS_OLD_ROOT/<path>` or its `oldBlob` in the
+ * repository at `cwd`. */
+export async function oldPicture(f: FileDiff, cwd: string): Promise<Picture | undefined> {
   const root = process.env['SKEPSIS_OLD_ROOT']
   if (root && existsSync(join(root, f.path))) return readPicture(join(root, f.path))
-  if (!f.oldBlob || /^0+$/.test(f.oldBlob)) return undefined
-  try {
-    const { execFileSync } = process.getBuiltinModule('node:child_process')
-    return picture(
-      f.path.slice(f.path.lastIndexOf('/') + 1),
-      execFileSync('git', ['cat-file', 'blob', f.oldBlob], {
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }),
-    )
-  } catch {
-    return undefined
-  }
+  const data = await blob(f.oldBlob, cwd)
+  return data && picture(nameOf(f.path), data)
+}
+
+/** Loads the new version of an image from its `newBlob` in the repository, or, where the repository
+ * has none (as for a git working tree), from the file on disk. */
+export async function newPicture(f: FileDiff, cwd: string): Promise<Picture | undefined> {
+  const data = (await blob(f.newBlob, cwd)) ?? readRegular(join(repoRoot(cwd), f.path))
+  return data && picture(nameOf(f.path), data)
 }

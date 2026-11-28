@@ -24,7 +24,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { canPty, CLI, runPty, screenOf, type Step } from './pty.ts'
+import { colorize, langOf, load } from './highlight.ts'
+import { canPty, CLI, colorOf, runPty, screenOf, type Step } from './pty.ts'
 
 const skip = !process.env['SKEPSIS_PTY_TESTS'] || !canPty()
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
@@ -41,6 +42,9 @@ const LEAVE = '\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l'
 /** Generates 40 lines so the resulting diff exceeds a single screen. */
 const lines = (word: string) =>
   Array.from({ length: 40 }, (_, i) => `${word} ${i}\n`).join('')
+/** Builds a TypeScript file placing `word` at the end of a long block comment. */
+const commented = (word: string) =>
+  `/*\n${Array.from({ length: 10 }, (_, i) => ` * comment line ${i}`).join('\n')}\n * ${word}\n */\n`
 const status = (screen: string[]) => screen.findLast((l) => l.includes('skepsis ')) ?? ''
 
 // Each test waits through timed pty steps (several seconds per test).
@@ -194,6 +198,46 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     expect(r.screen.some((l) => l.includes('added'))).toBeTruthy()
     expect(r.screen.some((l) => l.includes('changed on disk'))).toBeFalsy()
     expect(status(r.screen)).toContain('f.txt')
+  })
+
+  it("as jj's pager, colors a hunk inside a block comment as the whole file reads", async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'skepsis-tui-whole-'))
+    const env = { JJ_CONFIG: join(repo, '..', `${repo.split('/').at(-1)}.toml`) }
+    writeFileSync(env.JJ_CONFIG, '[user]\nname = "Test"\nemail = "test@example.com"\n')
+    const jj = (...args: string[]) =>
+      execFileSync('jj', args, { cwd: repo, env: { ...process.env, ...env } })
+    jj('git', 'init', '--quiet')
+    writeFileSync(join(repo, 'a.ts'), commented('old'))
+    jj('new', '--quiet')
+    writeFileSync(join(repo, 'a.ts'), commented('new'))
+    const pager = JSON.stringify(['node', CLI, '--tui'])
+    const [rows, cols] = [8, 80]
+    const r = await runPty(
+      '/dev/null',
+      [
+        ['sleep', 1.5],
+        ['write', 'Q'],
+        ['wait', 3],
+      ],
+      {
+        cwd: repo,
+        env,
+        rows,
+        cols,
+        command: [
+          'jj',
+          '--config',
+          `ui.pager=${pager}`,
+          '--config',
+          'ui.paginate="auto"',
+          'diff',
+          '--git',
+        ],
+      },
+    )
+    await load([langOf('a.ts')])
+    const comment = colorize('/* comment */', 'ts')![0]![1]
+    expect(await colorOf(r.raw, rows, cols, 'comment line 9')).toBe(comment)
   })
 
   it('a bracketed paste goes into the comment box as text, and enter sends it', async () => {

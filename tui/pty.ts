@@ -91,17 +91,28 @@ export async function runPty(
 }
 
 /** Renders `raw` terminal output into `rows` × `cols` plain-text screen lines. */
-export function screenOf(raw: string, rows: number, cols: number): Promise<string[]> {
+export async function screenOf(raw: string, rows: number, cols: number): Promise<string[]> {
+  const b = await bufferOf(raw, rows, cols)
+  return Array.from(
+    { length: rows },
+    (_, y) => b.getLine(b.viewportY + y)?.translateToString(true) ?? '',
+  )
+}
+
+/** The text color, as 0xRRGGBB, a terminal shows the first character of `text` in after `raw`. */
+export async function colorOf(raw: string, rows: number, cols: number, text: string) {
+  const b = await bufferOf(raw, rows, cols)
+  for (let y = 0; y < rows; y++) {
+    const line = b.getLine(b.viewportY + y)
+    const x = line?.translateToString(true).indexOf(text) ?? -1
+    if (x >= 0) return line!.getCell(x)!.getFgColor()
+  }
+  return undefined
+}
+
+function bufferOf(raw: string, rows: number, cols: number) {
   const t = new xterm.Terminal({ rows, cols, allowProposedApi: true })
-  return new Promise((resolve) =>
-    t.write(raw, () => {
-      const b = t.buffer.active
-      resolve(
-        Array.from(
-          { length: rows },
-          (_, y) => b.getLine(b.viewportY + y)?.translateToString(true) ?? '',
-        ),
-      )
-    }),
+  return new Promise<xterm.IBuffer>((resolve) =>
+    t.write(raw, () => resolve(t.buffer.active)),
   )
 }

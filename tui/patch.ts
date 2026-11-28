@@ -71,6 +71,8 @@ export interface Patch {
   hunks: Hunk[]
   /** Text after the last file's last hunk. */
   after?: string[]
+  /** Tab stop width used to expand tabs in line text. */
+  tabSize: number
   /** Digit width of the widest line number (minimum 5), used to size gutters. */
   digits: number
 }
@@ -89,7 +91,7 @@ const ANSI = /\x1b\[[0-9;:]*m/g
 
 export function parsePatch(text: string, tabSize = DEFAULT_TAB_SIZE): Patch {
   const source = text.includes('\x1b[') ? text.replace(ANSI, '') : text
-  const patch: Patch = { text: source, files: [], hunks: [], digits: 5 }
+  const patch: Patch = { text: source, files: [], hunks: [], tabSize, digits: 5 }
   let most = 0
   let file: FileDiff | undefined
   let hunk: Hunk | undefined
