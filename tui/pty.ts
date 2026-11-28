@@ -9,11 +9,17 @@
 // Runs the pager in a real pseudo-terminal via run_pty.py and inspects the resulting screen with
 // headless xterm. Skipped in sandboxes where no pty can be opened.
 import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import xterm from '@xterm/headless'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 export const CLI = fileURLToPath(new URL('../dist/cli.js', import.meta.url))
+/** A HOME of the runs' own, so that they read none of the viewed marks outside. */
+let home: string | undefined
+const ptyHome = () => (home ??= mkdtempSync(join(tmpdir(), 'skepsis-pty-home-')))
 
 export type Step =
   | ['write', string]
@@ -68,7 +74,13 @@ export async function runPty(
       ...(opts.command ?? ['node', CLI, '--tui', ...(opts.args ?? [])]),
     ],
     {
-      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...opts.env },
+      env: {
+        ...process.env,
+        HOME: ptyHome(),
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+        ...opts.env,
+      },
       cwd: opts.cwd,
       maxBuffer: 1 << 28,
     },

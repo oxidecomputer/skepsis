@@ -332,7 +332,7 @@ it('a click in the picker goes to that file', async () => {
 })
 
 it('help lists the keys over the dimmed diff, and a key closes it', async () => {
-  const run = await open(basic, { height: 22 })
+  const run = await open(basic, { height: 23 })
   await run.type('?')
   expect(run.screen()).toMatchSnapshot()
   await run.type('j')

@@ -8,7 +8,7 @@
 
 // Renders diff rows into a Grid: unified or side-by-side panels, gutters, wrapped lines with
 // layered syntax, emphasis, and search highlights, inline comment boxes, and the scrollbar.
-import { BOLD, type Grid, type Style } from './grid.ts'
+import { BOLD, DIM, type Grid, type Style } from './grid.ts'
 import type { Line, Patch } from './patch.ts'
 import { gutter, gutterWidth, headerText, type Row } from './rows.ts'
 import type { TextArea } from './textarea.ts'
@@ -129,6 +129,8 @@ export interface RowDraw {
   cursor: boolean
   selected: boolean
   matches?: number[][]
+  /** Whether a file or hunk header is marked viewed (drawn dimmed, with a trailing check). */
+  viewed?: boolean
 }
 
 /** Draws wrapped sub-line `sub` of `row` at `(x0, y)`. */
@@ -147,7 +149,9 @@ export function drawRow(
     grid.set(x0, y, '▌', style(d.cursor ? colors.cursor : colors.hunkFg))
   if (row.kind !== 'line') {
     const text = headerText(patch, row)
-    const base = headerStyle[row.kind]
+    const base = d.viewed
+      ? { ...headerStyle[row.kind], attr: (headerStyle[row.kind].attr ?? 0) | DIM }
+      : headerStyle[row.kind]
     // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
     grid.fill({ x: x0 + 1, y, w: d.width - 1, h: 1 }, base)
     const at = breaks(text, d.width - 1)
@@ -164,6 +168,7 @@ export function drawRow(
         undefined,
         d.matches?.[0],
       )
+    if (d.viewed && sub === 0) grid.print(x0 + d.width - 2, y, ' ✓', base)
     return
   }
   panelBoxes(d.width, d.split).forEach((box, i) => {

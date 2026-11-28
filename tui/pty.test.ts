@@ -15,6 +15,7 @@ import {
   cpSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -85,6 +86,36 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     )
     expect(kept.alive).toBe(false)
     expect(status(kept.screen)).toMatch(/skepsis 4\/370/)
+  })
+
+  it('V marks a hunk viewed, for the next run to open folded', async () => {
+    // Use an isolated HOME so saved marks do not affect other tests.
+    const home = mkdtempSync(join(tmpdir(), 'skepsis-tui-home-'))
+    const marked = await runPty(
+      big,
+      [
+        ['sleep', 0.5],
+        ['write', 'jV'],
+        ['sleep', 0.3],
+        ['write', 'Q'],
+        ['wait', 3],
+      ],
+      { cwd: demo, env: { HOME: home } },
+    )
+    expect(status(marked.screen)).toMatch(/1\/\d+ hunks viewed/)
+    const state = join(home, '.local', 'share', 'skepsis')
+    const log = readdirSync(state).find((f) => f.endsWith('.hunks'))!
+    expect(readFileSync(join(state, log), 'utf8')).toMatch(/^\+[0-9a-f]{16} \d+\n$/)
+    const again = await runPty(
+      big,
+      [
+        ['sleep', 0.5],
+        ['write', 'Q'],
+        ['wait', 3],
+      ],
+      { cwd: demo, env: { HOME: home } },
+    )
+    expect(status(again.screen)).toMatch(/1\/\d+ hunks viewed/)
   })
 
   it('a bracketed paste goes into the comment box as text, and enter sends it', async () => {

@@ -232,6 +232,12 @@ Viewed state is stored per file in `~/.local/share/skepsis/` using the file's
 content hash (the git object ID from the diff header). If the file changes, the
 hash no longer matches and it automatically shows as unviewed again.
 
+With `--tui`, `v` marks the cursor's file viewed or not, as on the page, which
+shows the same marks. `V` marks a single hunk, which only the terminal shows. A
+file whose hunks are all marked is marked too. Hunk marks are kept beside the
+file marks, in the format of jjr, a terminal diff reviewer, so the two share
+them. What is viewed opens folded, with a check on its header.
+
 ### Sending comments to another program
 
 `--send <command>` (or `SKEPSIS_SEND` in the environment) adds a **Send** button

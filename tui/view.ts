@@ -22,6 +22,7 @@ import {
 } from './draw.ts'
 import { emphasize } from './emphasis.ts'
 import type { Grid, Rect } from './grid.ts'
+import type { PatchMarks } from './marks.ts'
 import { hunkKey, type Patch, type Side } from './patch.ts'
 import { sendInput, type Target } from './payload.ts'
 import { buildRows, gutterWidth, isStop, refOf, type Row, type SourceRef } from './rows.ts'
@@ -39,6 +40,8 @@ export type Outcome =
   | 'preview'
   | 'help'
   | 'copy'
+  | 'view-hunk'
+  | 'view-file'
   // oxlint-disable-next-line typescript/no-invalid-void-type -- key handlers return void methods' results
   | void
 
@@ -75,6 +78,8 @@ export class View {
   /** Screen-row mapping from the last draw: row index and wrapped sub-line (`-1` for the comment
    * box). */
   shown: { row: number; sub: number }[] = []
+  /** Viewed marks, once loaded. Viewed files and hunks are folded and badged in their headers. */
+  marks?: PatchMarks
 
   constructor(patch: Patch, width: number, height: number, canSend = false) {
     this.width = width
@@ -328,6 +333,42 @@ export class View {
     return sendInput(this.patch, this.editor!.target, this.editor!.area.value)
   }
 
+  // Viewed marks
+
+  /** Applies `marks`, folding newly viewed files/hunks and unfolding any that were marked in `was`
+   * and are unmarked. */
+  showMarks(marks: PatchMarks, was?: { files: boolean[]; hunks: boolean[] }) {
+    const s = this.screen
+    this.marks = marks
+    marks.files.forEach((v, f) => {
+      if (v !== (was?.files[f] ?? false)) s.foldedFiles[f] = v
+    })
+    marks.hunks.forEach((v, h) => {
+      if (v !== (was?.hunks[h] ?? false)) s.foldedHunks[h] = v
+    })
+    s.cursor = s.shownFor(s.cursor)
+    s.clamp()
+    s.fit()
+  }
+
+  /** Moves the cursor to the next unviewed file (if `file` is true) or hunk. */
+  nextUnviewed(file: boolean) {
+    const m = this.marks!
+    const next = this.rows.findIndex(
+      (r, i) =>
+        i > this.screen.cursor &&
+        (file
+          ? r.kind === 'file' && !m.files[r.file]
+          : r.kind === 'hunk' && !m.hunks[r.hunk]),
+    )
+    if (next >= 0) this.screen.goTo(next)
+  }
+
+  #viewed(row: Row): boolean {
+    if (row.kind === 'file') return !!this.marks?.files[row.file]
+    return row.kind === 'hunk' && !!this.marks?.hunks[row.hunk]
+  }
+
   // Keys
 
   /** Handles a key name produced by input.ts and returns any app-level action. */
@@ -417,6 +458,11 @@ export class View {
         return 'help'
       case 'y':
         return 'copy'
+      case 'v':
+      case 'V':
+        if (!this.marks) this.message = 'The viewed marks are still loading'
+        else return k === 'v' ? 'view-file' : 'view-hunk'
+        return
     }
     return
   }
@@ -558,6 +604,7 @@ export class View {
             cursor: i === s.cursor,
             selected: i >= selA && i <= selB,
             matches: this.search?.ranges.get(i),
+            viewed: this.#viewed(row),
           })
         } else {
           this.shown[top + sub] = { row: i, sub: -1 }
@@ -588,7 +635,6 @@ export class View {
       this.#thumb(),
     )
   }
-
   /** Maps search-match rows to boolean tick marks along the scrollbar height. */
   #matchMarks() {
     const marks: boolean[] = Array.from({ length: this.body }, () => false)
@@ -627,6 +673,10 @@ export class View {
     if (s.anchor !== undefined) {
       const [a, b] = s.selection()
       parts.push(b > a ? `${b - a + 1} lines selected` : '1 line selected')
+    }
+    if (this.marks) {
+      const n = this.marks.hunks.filter(Boolean).length
+      parts.push(`${n}/${this.marks.hunks.length} hunks viewed`)
     }
     if (this.split) parts.push('side by side')
     if (this.pending) parts.push(this.pending)

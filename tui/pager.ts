@@ -130,6 +130,19 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   })
   redraw()
   mark('first-frame')
+  // After the first frame, so that reading them never delays it. As a pager, they're the marks
+  // of the diffs shown in the directory skepsis runs in, as the page's are.
+  void import('./marks.ts')
+    .then(({ PatchMarks }) => PatchMarks.load(patch, cwd, opts.diffSource?.interdiff))
+    .then((marks) => {
+      mark('marks')
+      app.view.showMarks(marks)
+      redraw()
+    })
+    .catch((err: Error) => {
+      app.view.message = `The viewed marks couldn't be read: ${err.message}`
+      redraw()
+    })
   void highlightAll(patch, () => {
     mark('highlighted')
     redraw()

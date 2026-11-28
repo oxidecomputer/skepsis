@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import type { SendInput } from '../core/send.ts'
 import { App } from './app.ts'
 import { InputParser } from './input.ts'
+import { PatchMarks } from './marks.ts'
 import { parsePatch } from './patch.ts'
 
 export const fixture = (name: string) =>
@@ -73,6 +74,8 @@ export async function open(
      * if it did. */
     send?: boolean | ((p: SendInput) => Promise<string | undefined>)
     graphics?: boolean
+    /** Directory whose viewed marks to load, as the pager does. */
+    marks?: string
   } = {},
 ): Promise<Run> {
   const run: Run = {
@@ -109,6 +112,7 @@ export async function open(
   )
   if (opts.graphics) [run.app.graphics, run.app.cell] = [true, [8, 16]]
   run.app.draw() // Match the pager, which draws an initial frame before reading input.
+  if (opts.marks) run.app.view.showMarks(await PatchMarks.load(run.app.patch, opts.marks))
   return run
 }
 

@@ -75,9 +75,10 @@ export class App {
   rects: { diff: Rect; files?: Rect; preview?: Rect; modal?: Rect; list?: Rect } = {
     diff: { x: 0, y: 0, w: 0, h: 0 },
   }
-  /** What the app is still doing after an event: loading the preview, sending a comment. */
+  /** Pending async work triggered by input (preview loading, sending comments, marking). */
   busy: Promise<unknown> = Promise.resolve()
   #press?: Press
+  #marking: Promise<void> = Promise.resolve()
   #selection?: TextSelection
   #last?: Grid
 
@@ -147,6 +148,12 @@ export class App {
       const f = this.patch.files[v.file]
       this.#later(f && isImage(f.path) ? this.#showImage() : this.#togglePreview())
     } else if (out === 'help') this.help = true
+    else if (out === 'view-hunk' || out === 'view-file') {
+      // Serialize mark toggles so each reads the cursor left by the previous toggle.
+      const file = out === 'view-file'
+      this.#marking = this.#marking.then(() => this.#toggleViewed(file))
+      this.#later(this.#marking)
+    }
   }
 
   #later(p: Promise<unknown>) {
@@ -252,6 +259,35 @@ export class App {
     else {
       v.closeEditor()
       v.message = `sent: ${sent}`
+    }
+    this.effects.redraw()
+  }
+
+  /** Toggles viewed state for the cursor's file or hunk, updates folds, and advances to the next
+   * unviewed item when marking. Reads the cursor when run so queued toggles compose
+   * sequentially. */
+  async #toggleViewed(file: boolean) {
+    const v = this.view
+    const marks = v.marks!
+    const row = v.cursorRow
+    if (file ? row.file < 0 : row.hunk < 0) {
+      v.message = file
+        ? 'v marks the file the cursor is in: the diff has none'
+        : 'V marks the hunk the cursor is in: use v for the file'
+      return this.effects.redraw()
+    }
+    const was = { files: [...marks.files], hunks: [...marks.hunks] }
+    try {
+      const marked = await (file ? marks.toggleFile(row.file) : marks.toggleHunk(row.hunk))
+      // Ignore if a refresh replaced the diff and its marks while toggling.
+      if (v.marks !== marks) return
+      v.showMarks(marks, was)
+      if (marked) v.nextUnviewed(file)
+    } catch (err) {
+      if (v.marks === marks) v.showMarks(marks, was)
+      const e = err as NodeJS.ErrnoException
+      if (e.code) v.error = `The viewed marks couldn't be kept: ${e.message}`
+      else v.message = e.message
     }
     this.effects.redraw()
   }

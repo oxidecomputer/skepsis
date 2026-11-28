@@ -194,6 +194,7 @@ export const keyHelp: [string, string][] = [
   ['j k, J K, n p', 'next or previous line, hunk, file'],
   ['d u, space pgup', 'half a page or a page, down or up'],
   ['gg G', 'first or last row'],
+  ['v, V', 'mark the file, the hunk, viewed or not'],
   ['tab, e, E', 'fold the hunk, the file, every file'],
   ['s', 'side by side'],
   ['b, ctrl-p', 'files panel, go to a file by name'],

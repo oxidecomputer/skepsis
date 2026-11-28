@@ -30,6 +30,7 @@ export interface Line {
 }
 
 export interface Hunk {
+  indexInFile: number
   header: string
   lines: Line[]
   file: number
@@ -163,6 +164,7 @@ export function parsePatch(text: string, tabSize = DEFAULT_TAB_SIZE): Patch {
         Number(counts[5] ?? 1),
       ]
       hunk = last = {
+        indexInFile: file.hunks.length,
         header: line,
         lines: [],
         file: patch.files.length - 1,
@@ -213,20 +215,34 @@ export function parsePatch(text: string, tabSize = DEFAULT_TAB_SIZE): Patch {
   return patch
 }
 
-/** Computes a hunk's viewed-mark key matching jjr's `hunk_key` (jjr/src/viewed.rs): the first 8
- * bytes (16 hex chars) of SHA-256 over the file path (the old path for a deleted file), the count
- * of preceding identical hunks in the file, and the raw hunk body. */
+const fileHunkKeys = new WeakMap<FileDiff, string[]>()
+
+/** Computes and caches viewed-mark keys for all hunks in `f` in a single pass, matching jjr's
+ * `hunk_key` (jjr/src/viewed.rs): the first 8 bytes (16 hex chars) of SHA-256 over the file path
+ * (the old path for a deleted file), the count of preceding identical hunks in the file, and the
+ * raw hunk body. */
+export function hunkKeysForFile(patch: Patch, f: FileDiff): string[] {
+  let keys = fileHunkKeys.get(f)
+  if (keys) return keys
+  const { createHash } = process.getBuiltinModule('node:crypto')
+  const path = f.deleted ? f.oldPath : f.path
+  const seen = new Map<string, number>()
+  keys = f.hunks.map((hi) => {
+    const own = patch.text.slice(...patch.hunks[hi]!.content)
+    const alike = seen.get(own) ?? 0
+    seen.set(own, alike + 1)
+    return createHash('sha256')
+      .update(`${path}\n${alike}\n`)
+      .update(own)
+      .digest('hex')
+      .slice(0, 16)
+  })
+  fileHunkKeys.set(f, keys)
+  return keys
+}
+
+/** Returns a single hunk's cached viewed-mark key. */
 export function hunkKey(patch: Patch, h: Hunk): string {
   const f = patch.files[h.file]!
-  const content = (x: Hunk) => patch.text.slice(...x.content)
-  const own = content(h)
-  const alike = f.hunks
-    .slice(0, f.hunks.indexOf(patch.hunks.indexOf(h)))
-    .filter((o) => content(patch.hunks[o]!) === own).length
-  const { createHash } = process.getBuiltinModule('node:crypto')
-  const hash = createHash('sha256')
-    .update(`${f.deleted ? f.oldPath : f.path}\n${alike}\n`)
-    .update(own)
-    .digest('hex')
-  return hash.slice(0, 16)
+  return hunkKeysForFile(patch, f)[h.indexInFile]!
 }

@@ -43,15 +43,17 @@ reviews; regenerate it with `npm run build` when checking package behavior.
 
 `cli.ts` at the repo root is the CLI's entry point and `lib.ts` the
 library's. `core/` has the modules that don't need HTTP: building and running
-the diff, viewed state, the send payload and the `--send` command, file
-contents, generated-file detection, and the page's settings. It imports only
-Node built-ins, other `core/` modules, and `shared/types.ts`, so importing it
-loads no packages. An oxlint override enforces this. `server/` is the Hono API
-(`app.ts` builds it, `main.ts` serves it for the CLI). `cli.ts` imports
-`server/` only where it starts the server, which oxlint enforces, so `--help`
-and argument errors don't load it. `core/comment.ts` and `core/commentSyntax.ts`
-are the one exception to `core/`'s zero-package rule: they load
-linguist-languages and Lezer for working-copy comment insertion.
+the diff, viewed state (`marks.ts` adds the TUI's hunk marks to the page's file
+marks), the send payload and the `--send` command, file contents,
+generated-file detection, and the page's settings. It
+imports only Node built-ins, other `core/` modules, and `shared/types.ts`, so
+importing it loads no packages, which keeps the TUI's startup fast. An oxlint
+override enforces this. `server/` is the Hono API (`app.ts` builds it,
+`main.ts` serves it for the CLI). `cli.ts` imports `server/` only where it
+starts the server, so `--help` and argument errors don't load it.
+`core/comment.ts` and `core/commentSyntax.ts` are the one exception to
+`core/`'s zero-package rule: they load linguist-languages and Lezer for
+working-copy comment insertion.
 `src/` is the frontend (`App.tsx` is all of it, plus `styles.css`).
 `tui/` is the terminal UI for `--tui`, with its own terminal layer and no
 framework. It imports only Node built-ins, `core/`, `shared/types.ts`,
