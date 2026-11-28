@@ -140,6 +140,12 @@ export async function getDiff(
   return { patch, fileHashes: extractFileHashes(patch, src.interdiff) }
 }
 
+/** The paths in a diff, including the old names of renames */
+export function diffPaths(diff: { patch: string; fileHashes: FileHashes }): Set<string> {
+  const renamedFrom = [...diff.patch.matchAll(/^rename from (.+)$/gm)].map((m) => m[1]!)
+  return new Set([...Object.keys(diff.fileHashes), ...renamedFrom])
+}
+
 /** A short content hash of the whole patch, so the page can ask whether the
  *  diff changed without fetching it. */
 export function patchHash(patch: string): string {

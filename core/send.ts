@@ -135,6 +135,21 @@ export interface RunOptions {
   maxOutput?: number
 }
 
+/** Serializes `send` calls in invocation order so rapid sends cannot arrive out
+ *  of order. Each call starts after the previous one settles, regardless of
+ *  whether it succeeded. */
+export function oneAtATime(
+  send: (payload: SendPayload) => Promise<SendResult>,
+): (payload: SendPayload) => Promise<SendResult> {
+  let queue: Promise<unknown> = Promise.resolve()
+  return (payload) => {
+    const run = () => send(payload)
+    const result = queue.then(run, run)
+    queue = result
+    return result
+  }
+}
+
 const TIMEOUT_MS = 10_000
 const MAX_OUTPUT = 64 * 1024
 

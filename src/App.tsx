@@ -47,6 +47,7 @@ import type {
 } from '@pierre/diffs'
 import { THEME_MODES, TOKEN_HEADER } from '../shared/types.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
+import { lineContext } from '../shared/lineContext.ts'
 import type { CommentRequest, SendRequest } from '../shared/schemas.ts'
 import type {
   DiffHashResponse,
@@ -741,58 +742,12 @@ const insideReview = (
       line >= a.metadata.startLine,
   )
 
-const stripNewline = (line: string | undefined) => (line ?? '').replace(/\r?\n$/, '')
-
 /** The blob ID of a side of a file as the page shows it. git writes a side
  *  with no blob (an added file's old side) as all zeros, and a pure rename
  *  has no IDs at all. */
 function sideBlob(fileDiff: FileDiffMetadata, side: Side): string | null {
   const id = side === 'deletions' ? fileDiff.prevObjectId : fileDiff.newObjectId
   return id && !/^0+$/.test(id) ? id : null
-}
-
-/** The lines a sent comment covers, with a little context, and the excerpt's
- *  first and last line: for the far end to find the spot by once line numbers
- *  drift, and to tell the lines commented on from the context. A partial diff
- *  can hide lines in the middle, so the excerpt comes in runs of consecutive
- *  lines. */
-function lineContext(
-  fileDiff: FileDiffMetadata,
-  side: Side,
-  first: number,
-  last: number,
-  context = 2,
-): SendRequest['code'] {
-  const lines = side === 'additions' ? fileDiff.additionLines : fileDiff.deletionLines
-  const out: [number, string][] = []
-  // A whole-file diff holds every line in order, expanded ones included.
-  if (!fileDiff.isPartial) {
-    const start = Math.max(1, first - context)
-    const end = Math.min(lines.length, last + context)
-    for (let n = start; n <= end; n++) out.push([n, stripNewline(lines[n - 1])])
-  } else {
-    for (const h of fileDiff.hunks) {
-      const start = side === 'additions' ? h.additionStart : h.deletionStart
-      const count = side === 'additions' ? h.additionCount : h.deletionCount
-      const index = side === 'additions' ? h.additionLineIndex : h.deletionLineIndex
-      for (let i = 0; i < count; i++) {
-        const n = start + i
-        if (n >= first - context && n <= last + context)
-          out.push([n, stripNewline(lines[index + i])])
-      }
-    }
-  }
-  if (!out.length) return null
-  const runs: [number, string][][] = []
-  for (const entry of out) {
-    const run = runs.at(-1)
-    if (run && run.at(-1)![0] === entry[0] - 1) run.push(entry)
-    else runs.push([entry])
-  }
-  return runs.map((run) => ({
-    lines: [run[0]![0], run.at(-1)![0]],
-    text: run.map(([, l]) => l).join('\n'),
-  }))
 }
 
 // --- Comment form ---
