@@ -21,7 +21,7 @@ export type Input =
   | { type: 'paste'; text: string }
   | {
       type: 'reply'
-      kind: 'kitty-keys' | 'graphics' | 'cell-size' | 'attributes'
+      kind: 'kitty-keys' | 'graphics' | 'cell-size' | 'attributes' | 'background'
       value: number[]
     }
 
@@ -166,6 +166,18 @@ export class InputParser {
           type: 'reply',
           kind: 'graphics',
           value: body.includes(';OK') ? [1] : [0],
+        })
+      // Parse OSC 11 background reply (1–4 hex digits per channel, scaled to 0–255).
+      const bg =
+        next === ']' &&
+        /^11;rgba?:([\da-f]{1,4})\/([\da-f]{1,4})\/([\da-f]{1,4})/i.exec(body)
+      if (bg)
+        out.push({
+          type: 'reply',
+          kind: 'background',
+          value: bg
+            .slice(1)
+            .map((h) => Math.round((parseInt(h, 16) * 255) / (16 ** h.length - 1))),
         })
       return end - i
     }

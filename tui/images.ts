@@ -110,7 +110,8 @@ export class Images {
     return id
   }
 
-  /** Draw image `id`'s placeholder cells for its rows `from` to `to` at x, y. */
+  /** Writes Unicode placeholder cells for rows `from`..`to` of image `id` at (x, y) on `bg`, which
+   * shows through transparent pixels. */
   draw(
     grid: Grid,
     id: number,
@@ -119,8 +120,9 @@ export class Images {
     cols: number,
     from: number,
     to: number,
+    bg: number,
   ) {
-    const style = { fg: id, bg: -1 }
+    const style = { fg: id, bg }
     for (let r = from; r < to; r++)
       for (let c = 0; c < cols; c++)
         grid.set(x + c, y + r - from, `\u{10EEEE}${DIACRITICS[r]}${DIACRITICS[c]}`, style)

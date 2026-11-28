@@ -9,6 +9,7 @@
 // Cell grid for a single frame: one grapheme per cell (empty string in the trailing cell of a wide
 // grapheme), 0xRRGGBB colors (-1 for terminal default), SGR attributes, and an optional OSC 8 link.
 // Everything on screen is drawn into one of these, and term.ts diffs successive grids.
+import { fade } from './theme.ts'
 import { cellWidth, graphemes, stringWidth } from './width.ts'
 
 export const BOLD = 1
@@ -34,14 +35,6 @@ export interface Rect {
 
 export const inside = (r: Rect, x: number, y: number) =>
   x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
-
-const fade = (c: number) => {
-  if (c < 0) return c
-  const [r, g, b] = [c >> 16, (c >> 8) & 255, c & 255]
-  const gray = (r + g + b) / 3
-  const mix = (v: number) => Math.round((gray + (v - gray) * 0.3) * 0.45)
-  return (mix(r) << 16) | (mix(g) << 8) | mix(b)
-}
 
 export class Grid {
   readonly width: number

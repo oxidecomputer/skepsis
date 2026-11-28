@@ -204,6 +204,7 @@ export const keyHelp: [string, string][] = [
   ['x then j k, drag', 'select lines; a drag over text copies it'],
   ['y', "copy the selected lines, or the cursor's"],
   ['m', "preview the cursor's Markdown or image file"],
+  ['t', 'light or dark theme'],
   ['?, q, Q', 'this help, quit, quit leaving the screen'],
 ]
 

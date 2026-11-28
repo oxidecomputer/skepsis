@@ -92,21 +92,21 @@ exports[`help lists the keys over the dimmed diff, and a key closes it 1`] = `
 "▌src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
      1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-       ╭─ Keys ─────────────────────────────────────────────────────────╮      ┃
-     3 │ j k, J K, n p      next or previous line, hunk, file           │      ┃
- @@ -10│ d u, space pgup    half a page or a page, down or up           │      ┃
-    10 │ gg G               first or last row                           │      ┃
-       │ v, V               mark the file, the hunk, viewed or not      │      ┃
-    11 │ tab, e, E          fold the hunk, the file, every file         │      ┃
-       │ s                  side by side                                │      ┃
- README│ b, ctrl-p          files panel, go to a file by name           │      ┃
- @@ -1,│ /, n N, esc        search, next or previous match, end it      │      ┃
-     1 │ c                  comment (--send), on selected text too      │      ┃
-     2 │ r                  run the diff again and show it              │      ┃
-       │ x then j k, drag   select lines; a drag over text copies it    │      ┃
+     2 ╭─ Keys ─────────────────────────────────────────────────────────╮      ┃
+       │ j k, J K, n p      next or previous line, hunk, file           │      ┃
+     3 │ d u, space pgup    half a page or a page, down or up           │      ┃
+ @@ -10│ gg G               first or last row                           │      ┃
+    10 │ v, V               mark the file, the hunk, viewed or not      │      ┃
+       │ tab, e, E          fold the hunk, the file, every file         │      ┃
+    11 │ s                  side by side                                │      ┃
+       │ b, ctrl-p          files panel, go to a file by name           │      ┃
+ README│ /, n N, esc        search, next or previous match, end it      │      ┃
+ @@ -1,│ c                  comment (--send), on selected text too      │      ┃
+     1 │ r                  run the diff again and show it              │      ┃
+     2 │ x then j k, drag   select lines; a drag over text copies it    │      ┃
        │ y                  copy the selected lines, or the cursor's    │      ┃
- notes.│ m                  preview the cursor's Markdown or image file │      ┃
+       │ m                  preview the cursor's Markdown or image file │      ┃
+ notes.│ t                  light or dark theme                         │      ┃
  @@ -0,│ ?, q, Q            this help, quit, quit leaving the screen    │      ┃
        ╰──────────────────────────────────────────────── any key closes ╯      ┃
            2 +second                                                           ┃

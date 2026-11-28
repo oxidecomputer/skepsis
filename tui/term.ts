@@ -6,19 +6,23 @@
  * Copyright Oxide Computer Company
  */
 
-// The terminal: raw mode on its device while stdin is the patch, the alternate screen, mouse and
-// paste reporting, the queries for the kitty keyboard and graphics protocols and the cell size,
-// each frame written as the cells that changed since the last one in one synchronized update,
-// and the terminal put back as it was on every way out.
+// Terminal I/O: puts /dev/tty in raw mode while stdin supplies the patch, manages alternate screen,
+// mouse, and paste modes, probes background color, kitty keyboard/graphics protocols, and cell
+// size, writes incremental frames inside synchronized updates, and restores terminal state on exit.
 import { openSync, writeSync } from 'node:fs'
 import tty from 'node:tty'
 import { sgr, type Grid } from './grid.ts'
+import { InputParser, type Input } from './input.ts'
+import { themeOf, type ThemeName } from './theme.ts'
 
 const ENTER = '\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h'
 const LEAVE = '\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l'
 /** Queries kitty keyboard flags, kitty graphics support, cell size, and DA1. Every terminal answers
  * DA1, so receiving it first means earlier queries are unsupported. */
 export const QUERIES = '\x1b[?u\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[16t\x1b[c'
+/** Queries terminal background color (OSC 11) followed by DA1 as a sentinel. Sent immediately on
+ * open so the reply arrives before the first frame. */
+export const BACKGROUND = '\x1b]11;?\x1b\\\x1b[c'
 const KITTY_KEYS_ON = '\x1b[>1u'
 const KITTY_KEYS_OFF = '\x1b[<u'
 
@@ -82,11 +86,19 @@ export class Terminal {
   graphics = false
   /** Cell size in pixels, set after the terminal responds to the cell-size query. */
   cell?: [number, number]
+  /** Detected terminal background theme, set after the OSC 11 response. */
+  background?: ThemeName
   #last?: Grid
   #on = false
-  #answered = false
-  /** Keys typed before the screen is taken, for `start` to pass on. */
-  #typed = ''
+  #parser = new InputParser()
+  #onInput?: (events: Input[]) => void
+  /** Count of DA1 replies received: 1 ends the background probe, 2 ends capability probes. */
+  #attributes = 0
+  #asked = Promise.withResolvers<undefined>()
+  /** Resolves once the terminal has answered the background query. */
+  readonly answered = this.#asked.promise
+  /** Input queued before `start` enters the alternate screen. */
+  #typed: Input[] = []
 
   /** Opens /dev/tty in raw mode immediately so early keystrokes are not echoed. */
   constructor() {
@@ -102,7 +114,8 @@ export class Terminal {
     // patch (such as a long `git log -p`) may delay `start()`. Forwarding ctrl-c as SIGINT stops
     // the whole pipeline.
     this.input.setEncoding('utf8')
-    this.input.on('data', this.#early)
+    this.input.on('data', this.#read)
+    writeAll(BACKGROUND)
     const quit = (code: number) => () => {
       this.restore()
       process.exit(code)
@@ -125,28 +138,45 @@ export class Terminal {
     return [process.stdout.columns || 80, process.stdout.rows || 24]
   }
 
-  /** Take the screen: the alternate screen, mouse and paste reporting, and the queries. */
-  start(onData: (s: string) => void) {
+  /** Enters the alternate screen, enables mouse and paste reporting, sends capability queries, and
+   * delivers buffered and future input (excluding terminal replies) to `onInput`. */
+  start(onInput: (events: Input[]) => void) {
     this.#on = true
     writeAll(ENTER + QUERIES)
-    this.input.off('data', this.#early).on('data', onData)
-    if (this.#typed) onData(this.#typed)
+    this.#onInput = onInput
+    if (this.#typed.length) onInput(this.#typed.splice(0))
   }
 
-  #early = (s: string) => {
-    if (s.includes('\x03')) process.kill(0, 'SIGINT')
-    else this.#typed += s
+  /** Wait until the terminal has answered the background query, or `ms` have passed. */
+  asked(ms: number): Promise<unknown> {
+    return Promise.race([
+      this.answered,
+      new Promise<void>((done) => setTimeout(done, ms).unref()),
+    ])
+  }
+
+  #read = (s: string) => {
+    const events = this.#parser.feed(s).filter((e) => {
+      if (e.type === 'reply') this.#reply(e.kind, e.value)
+      return e.type !== 'reply'
+    })
+    if (this.#onInput) this.#onInput(events)
+    else if (events.some((e) => e.type === 'key' && e.name === 'ctrl-c'))
+      process.kill(0, 'SIGINT')
+    else this.#typed.push(...events)
   }
 
   /** Records what a reply to the queries says. */
-  reply(kind: string, value: number[]) {
+  #reply(kind: string, value: number[]) {
     if (kind === 'kitty-keys' && !this.kittyKeys) {
       this.kittyKeys = true
       writeAll(KITTY_KEYS_ON)
-    } else if (kind === 'graphics' && !this.#answered) this.graphics = value[0] === 1
+    } else if (kind === 'graphics' && this.#attributes < 2) this.graphics = value[0] === 1
     else if (kind === 'cell-size' && value[0]! > 0 && value[1]! > 0)
       this.cell = [value[1]!, value[0]!]
-    else if (kind === 'attributes') this.#answered = true
+    else if (kind === 'background') this.background = themeOf(value)
+    else if (kind === 'attributes' && ++this.#attributes === 1)
+      this.#asked.resolve(undefined)
   }
 
   /** Re-queries terminal cell pixel dimensions (for example, after a resize). */

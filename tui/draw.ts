@@ -31,16 +31,19 @@ export function panelBoxes(width: number, split: boolean): Box[] {
   ]
 }
 
-const lineBg = { ctx: colors.bg, add: colors.addBg, del: colors.delBg, note: colors.bg }
-const emphBg = { ctx: colors.bg, add: colors.addEmph, del: colors.delEmph, note: colors.bg }
-const headerStyle = {
-  file: style(colors.fileFg, colors.fileBg, BOLD),
-  hunk: style(colors.hunkFg, colors.hunkBg),
-  note: style(colors.gutterFg, colors.hunkBg),
-  blank: style(colors.fg),
-  text: style(colors.fg),
-  line: style(colors.fg),
-}
+// Looked up when drawn, since the theme can change.
+const lineBg = (kind: Line['kind']) =>
+  kind === 'add' ? colors.addBg : kind === 'del' ? colors.delBg : colors.bg
+const emphBg = (kind: Line['kind']) =>
+  kind === 'add' ? colors.addEmph : kind === 'del' ? colors.delEmph : colors.bg
+const headerStyle = (kind: Exclude<Row['kind'], 'line'>): Style =>
+  kind === 'file'
+    ? style(colors.fileFg, colors.fileBg, BOLD)
+    : kind === 'hunk'
+      ? style(colors.hunkFg, colors.hunkBg)
+      : kind === 'note'
+        ? style(colors.gutterFg, colors.hunkBg)
+        : style(colors.fg)
 
 /** Returns the text displayed in `panel` of `row` (header text goes in panel 0). */
 export function panelText(patch: Patch, row: Row, panel: 0 | 1): string {
@@ -113,7 +116,7 @@ export function printLayered(
         break
       }
     }
-    let bg = within(emphasis, a) ? emphBg[line!.kind] : base.bg
+    let bg = within(emphasis, a) ? emphBg(line!.kind) : base.bg
     if (within(found, a)) [fg, bg] = [colors.matchFg, colors.matchBg]
     col = grid.print(col, y, text.slice(a, sorted[k + 1]), { fg, bg, attr }, end)
   }
@@ -149,9 +152,8 @@ export function drawRow(
     grid.set(x0, y, '▌', style(d.cursor ? colors.cursor : colors.hunkFg))
   if (row.kind !== 'line') {
     const text = headerText(patch, row)
-    const base = d.viewed
-      ? { ...headerStyle[row.kind], attr: (headerStyle[row.kind].attr ?? 0) | DIM }
-      : headerStyle[row.kind]
+    const base = headerStyle(row.kind)
+    if (d.viewed) base.attr = (base.attr ?? 0) | DIM
     // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
     grid.fill({ x: x0 + 1, y, w: d.width - 1, h: 1 }, base)
     const at = breaks(text, d.width - 1)
@@ -174,7 +176,7 @@ export function drawRow(
   panelBoxes(d.width, d.split).forEach((box, i) => {
     const p = i as 0 | 1
     const l = p ? row.right : row.left
-    const lineColor = l ? lineBg[l.kind] : colors.bg
+    const lineColor = l ? lineBg(l.kind) : colors.bg
     // A selected line is tinted the whole way across, keeping some of its add or remove color.
     const bg = !d.selected
       ? lineColor

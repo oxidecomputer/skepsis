@@ -16,7 +16,7 @@ import { colorize, langOf, load } from './highlight.ts'
 import { cellsFor, describe, readPicture, type Images, type Picture } from './images.ts'
 import { layout, type DocLine } from './markdown.ts'
 import type { Patch } from './patch.ts'
-import { colors, style } from './theme.ts'
+import { colors, style, theme } from './theme.ts'
 import { blob, readRegular, repoRoot } from './wholeFile.ts'
 
 export const isMarkdown = (path: string) => /\.(md|markdown|mdx)$/i.test(path)
@@ -29,7 +29,7 @@ export class Preview {
   dir: string
   top = 0
   lines: DocLine[] = []
-  /** What the lines were laid out for: width, cell size, and whether images can be shown. */
+  /** Cache key capturing width, cell size, graphics support, and theme for `lines`. */
   #laid = ''
   #pictures: Picture[] = []
   images: Images
@@ -77,9 +77,9 @@ export class Preview {
     this.#laid = ''
   }
 
-  /** Lay the text out for `width`, if it changed since the last time. */
+  /** Re-lays out `text` when width, cell size, graphics capability, or theme changed. */
   layOut(width: number, cell: [number, number] | undefined, graphics: boolean) {
-    const key = `${width} ${cell} ${graphics}`
+    const key = `${width} ${cell} ${graphics} ${theme}`
     if (key === this.#laid) return
     this.#laid = key
     this.#pictures = []
@@ -160,6 +160,7 @@ export class Preview {
           Math.min(img.cols, r.x + r.w - x),
           img.row,
           img.row + 1,
+          colors.bg,
         )
       }
     }

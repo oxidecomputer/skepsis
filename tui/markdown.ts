@@ -39,7 +39,8 @@ export interface Hooks {
   link(href: string): string
 }
 
-const base = style(colors.fg)
+/** Default text style refreshed at the start of each layout call for the active theme. */
+let base: Style
 
 /** Resolves a link URL, rejecting targets containing control characters that could terminate or
  * inject OSC 8 escape sequences. */
@@ -167,6 +168,7 @@ const widthOf = (runs: Run[]) => runs.reduce((w, r) => w + stringWidth(r.text), 
 /** Lay out Markdown text at `width` columns. */
 export function layout(md: string, width: number, h: Hooks): DocLine[] {
   const out: DocLine[] = []
+  base = style(colors.fg)
   blocks(new Lexer({ gfm: true }).lex(md), width, h, out, [], [])
   while (out.length && !out.at(-1)!.runs.length) out.pop()
   return out

@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path'
 import { withContainedFile } from '../core/containedFile.ts'
 import { langOf, load, upgrade } from './highlight.ts'
 import type { FileDiff, Patch } from './patch.ts'
+import { theme, type ThemeName } from './theme.ts'
 import type { View } from './view.ts'
 
 /** Size and line-length caps for whole-file highlighting. Larger contents, or ones with a line
@@ -257,7 +258,8 @@ export class Upgrades {
   #mark: (name: string) => void
   /** Whether the diff ends at the working copy and may fall back to disk reads. */
   #workingCopy: boolean
-  #done = new WeakSet<FileDiff>()
+  /** Theme last used to highlight each file, so theme changes trigger re-highlighting. */
+  #done = new WeakMap<FileDiff, ThemeName>()
   /** Cached file text promises keyed by blob ID so unchanged files survive refreshes. */
   #texts = new Map<string, Promise<string | undefined>>()
   /** Resolved entries from `#texts`, used for synchronous pre-draw upgrades. */
@@ -318,7 +320,8 @@ export class Upgrades {
     let best: { file: number; shown: boolean } | undefined
     let nearest = Infinity
     p.files.forEach((f, fi) => {
-      if (this.#done.has(f) || f.binary || !langOf(f.path) || s.foldedFiles[fi]) return
+      if (this.#done.get(f) === theme || f.binary || !langOf(f.path) || s.foldedFiles[fi])
+        return
       if (f.hunks.every((h) => s.foldedHunks[h])) return
       const [a, b] = s.files[fi]!
       const d =
@@ -333,7 +336,7 @@ export class Upgrades {
   async #upgrade(fi: number) {
     const p = this.#view.patch
     const f = p.files[fi]!
-    this.#done.add(f)
+    this.#done.set(f, theme)
     if (f.hunks.some((h) => p.hunks[h]!.lines.some((l) => l.text.length > MAX_LINE))) return
     const [contents] = await Promise.all([
       Promise.all([
@@ -358,13 +361,13 @@ export class Upgrades {
     const p = this.#view.patch
     const f = p.files[fi]!
     const ids = [f.oldBlob, f.newBlob].map(blobKey)
-    if (this.#done.has(f) || !ids.some(Boolean)) return
+    if (this.#done.get(f) === theme || !ids.some(Boolean)) return
     if (!ids.every((id) => id === undefined || this.#read.has(id))) return
     const contents = ids.map((id) => id && this.#read.get(id)) as [
       string | undefined,
       string | undefined,
     ]
-    if (upgrade(p, fi, contents)) this.#done.add(f)
+    if (upgrade(p, fi, contents)) this.#done.set(f, theme)
   }
 
   /** Loads a side's text from git by `blobId`, falling back to `path` on disk for working-tree

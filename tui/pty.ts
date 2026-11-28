@@ -17,7 +17,7 @@ import xterm from '@xterm/headless'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 export const CLI = fileURLToPath(new URL('../dist/cli.js', import.meta.url))
-/** A HOME of the runs' own, so that they read none of the viewed marks outside. */
+/** Isolated HOME directory so pty runs do not read real user marks or settings. */
 let home: string | undefined
 const ptyHome = () => (home ??= mkdtempSync(join(tmpdir(), 'skepsis-pty-home-')))
 
@@ -27,6 +27,7 @@ export type Step =
   | ['signal', string]
   | ['resize', number, number]
   | ['answer']
+  | ['answer', string]
   | ['close']
   | ['wait', number]
 
@@ -99,13 +100,20 @@ export async function screenOf(raw: string, rows: number, cols: number): Promise
   )
 }
 
-/** The text color, as 0xRRGGBB, a terminal shows the first character of `text` in after `raw`. */
-export async function colorOf(raw: string, rows: number, cols: number, text: string) {
+/** Returns the 0xRRGGBB foreground (or background when `bg` is true) color of the first character
+ * of `text` after rendering `raw`. */
+export async function colorOf(
+  raw: string,
+  rows: number,
+  cols: number,
+  text: string,
+  bg = false,
+) {
   const b = await bufferOf(raw, rows, cols)
   for (let y = 0; y < rows; y++) {
     const line = b.getLine(b.viewportY + y)
     const x = line?.translateToString(true).indexOf(text) ?? -1
-    if (x >= 0) return line!.getCell(x)!.getFgColor()
+    if (x >= 0) return bg ? line!.getCell(x)!.getBgColor() : line!.getCell(x)!.getFgColor()
   }
   return undefined
 }

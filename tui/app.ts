@@ -15,13 +15,14 @@ import { BOLD, Grid, inside, type Rect } from './grid.ts'
 import type * as ImagesLib from './images.ts'
 import type { Images, Picture } from './images.ts'
 import type { SendInput } from '../core/send.ts'
+import type { ThemeMode } from '../shared/types.ts'
 import type { Input } from './input.ts'
 import type { PatchMarks } from './marks.ts'
 import { drawHelp, FileList, helpRect, Picker } from './panels.ts'
 import type { Patch } from './patch.ts'
 import type { Preview } from './preview.ts'
 import { isImage } from './rows.ts'
-import { colors, style } from './theme.ts'
+import { colors, setTheme, style, theme, themeFor, type ThemeName } from './theme.ts'
 import { View } from './view.ts'
 import { stringWidth } from './width.ts'
 
@@ -35,6 +36,8 @@ export interface Effects {
   /** Re-runs the diff for `r` and shows it if it changed. Resolves to an optional status message,
    * or rejects when the diff can't be run. */
   refresh(): Promise<string | undefined>
+  /** Persists the theme setting to the shared config file used by the web UI. */
+  saveTheme(setting: ThemeMode): Promise<void>
 }
 
 /** Labels for file-level reload changes, matching the web UI toast. */
@@ -121,6 +124,9 @@ export class App {
   /** Terminal kitty-graphics support and detected cell pixel dimensions. */
   graphics = false
   cell?: [number, number]
+  /** Saved theme preference and detected terminal background, which `system` follows. */
+  themeSetting: ThemeMode = 'system'
+  terminalTheme?: ThemeName
   focus: 'diff' | 'files' | 'preview' = 'diff'
   files?: FileList
   preview?: Preview
@@ -213,6 +219,7 @@ export class App {
       const f = this.patch.files[v.file]
       this.#later(f && isImage(f.path) ? this.#showImage() : this.#togglePreview())
     } else if (out === 'help') this.help = true
+    else if (out === 'theme') this.#toggleTheme()
     else if (out === 'refresh')
       this.#later(
         this.effects.refresh().then(
@@ -272,6 +279,28 @@ export class App {
     if (JSON.stringify(notice) === JSON.stringify(this.notice)) return
     this.notice = notice
     this.effects.redraw()
+  }
+
+  /** Applies the effective theme from `themeSetting` and `terminalTheme`. */
+  showTheme() {
+    setTheme(themeFor(this.themeSetting, this.terminalTheme))
+  }
+
+  /** Flips between dark and light themes and saves the preference as the web UI's toggle does: as
+   * `system` whenever the chosen theme matches the terminal's, so that pressing `t` again goes back
+   * to following the terminal. */
+  #toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    this.themeSetting = next === themeFor('system', this.terminalTheme) ? 'system' : next
+    this.showTheme()
+    const v = this.view
+    v.message = `${next} theme`
+    this.#later(
+      this.effects.saveTheme(this.themeSetting).catch((err: Error) => {
+        v.error = `The theme couldn't be saved: ${err.message}`
+        this.effects.redraw()
+      }),
+    )
   }
 
   #later(p: Promise<unknown>) {
@@ -692,6 +721,7 @@ export class App {
           cols,
           0,
           Math.min(rows, r.h - 3),
+          colors.hunkBg,
         )
       else
         grid.print(

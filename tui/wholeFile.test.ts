@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isolateVcsConfig, run as exec } from '../testUtil.ts'
 import { colorize, highlightHunk, langOf, load } from './highlight.ts'
 import { parsePatch } from './patch.ts'
+import { setTheme } from './theme.ts'
 
 const home = await isolateVcsConfig()
 const { open } = await import('./harness.ts')
@@ -212,6 +213,23 @@ it('waits for a folded file to be opened, and colors a new patch from the same f
 /** Builds a minimal patch for a Markdown file with new content `s`. */
 const md = (path: string, s: string) =>
   `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-x\n+${s}\n`
+
+it('colors a hunk from the whole file again in the other theme, as soon as it is drawn', async () => {
+  const c = cases[0]!
+  const { color, upgrades } = await opened(c.path, c.before, c.after)
+  await upgrades.kick()
+  const dark = await colorIn(...c.right)
+  expect(color(c.line, c.word)).toBe(dark)
+  setTheme('light')
+  try {
+    const light = await colorIn(...c.right)
+    expect(light).not.toBe(dark)
+    // Re-highlights directly from the cached file without falling back to hunk-only colors.
+    expect(color(c.line, c.word)).toBe(light)
+  } finally {
+    setTheme('dark')
+  }
+})
 
 describe('the Markdown preview', () => {
   /** Creates a git repo with doc.md committed as `before` then `after`, and overwritten with

@@ -6,18 +6,16 @@
  * Copyright Oxide Computer Company
  */
 
-// TUI pager lifecycle: enters raw mode, loads the patch (from stdin or VCS), then either prints it
-// directly if it fits in one screen (like `less -F`) or runs the full-screen interactive loop until
-// `q` or `Q`.
+// TUI pager lifecycle: enters raw mode, loads the patch (from stdin or VCS), then runs the
+// full-screen interactive loop until `q` or `Q`.
 import { readFile } from 'node:fs'
 import { urlOpenCommand } from '../core/openCommand.ts'
 import { buildPayload, oneAtATime, runSend } from '../core/send.ts'
+import { loadTheme, saveTheme } from '../core/settings.ts'
 import { App } from './app.ts'
-import { Grid } from './grid.ts'
 import type { Follow } from './follow.ts'
 import type { Upgrades } from './wholeFile.ts'
 import { highlightAll, highlightHunk, langOf, load, pierre } from './highlight.ts'
-import { InputParser } from './input.ts'
 import type { TuiOptions } from './main.ts'
 import { parsePatch } from './patch.ts'
 import { Terminal } from './term.ts'
@@ -27,6 +25,10 @@ const { spawn } = process.getBuiltinModule('node:child_process')
 /** Polling interval in ms for diffs ending at the working copy. SKEPSIS_POLL_MS overrides it for
  * tests. */
 const POLL_MS = Number(process.env['SKEPSIS_POLL_MS']) || 2000
+/** Maximum time in ms to wait for the OSC 11 background reply before exiting early on non-patch
+ * input, so a late reply does not leak into the shell as typed text. Local terminals answer in ~1
+ * ms, and over SSH in one round trip. */
+const ASKED_MS = 200
 
 /** Escapes terminal control sequences and C0/C1 control characters in non-patch interactive output
  * while preserving ordinary whitespace (`\t`, `\n`, `\r`) and ANSI SGR color codes (`\x1b[...m`). */
@@ -40,14 +42,17 @@ export function sanitizeTerminalOutput(text: string): string {
 }
 export async function run(opts: TuiOptions, mark: (name: string) => void) {
   mark('imported')
-  const term = new Terminal() // raw mode before anything can echo
+  const term = new Terminal() // raw mode before anything can echo, then the background query
   mark('raw')
+  void term.answered.then(() => mark('answered'))
+  const setting = loadTheme('tuiTheme')
   if (langOf('x.rs')) void pierre() // unless colors are off
   const patchText = await readPatch(opts, term)
   mark('read')
   const patch = parsePatch(patchText, opts.tabSize)
   mark('parsed')
   if (!patch.files.length) {
+    await term.asked(ASKED_MS)
     term.restore()
     process.stdout.write(sanitizeTerminalOutput(patchText))
     process.exit(0)
@@ -72,7 +77,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     height,
     {
       copy,
-      open: (url) => open(url, opts.openCmd),
+      open,
       send: async (input) => {
         const r = await send!(buildPayload(source, cwd, input))
         if (r.ok) return undefined
@@ -88,6 +93,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
           return "r can't run the diff again: skepsis read it on stdin, from a command it can't tell"
         return (await follow.refresh()) ? undefined : "The diff hasn't changed"
       },
+      saveTheme: (theme) => saveTheme(theme, 'tuiTheme'),
     },
     !!send,
     cwd,
@@ -107,26 +113,15 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     [...view.screen.onScreen()].map(([i]) => langOf(patch.files[view.rows[i]!.file]!.path)),
   )
   mark('lexers')
-
-  // If the diff fits on one screen (leaving a row for the shell prompt), print inline and exit.
-  if (view.screen.fits(height - 1)) {
-    const lines = Math.min(
-      height - 1,
-      [...view.screen.onScreen()].reduce((n, [i]) => n + view.screen.height(i), 0),
-    )
-    // Add one column for the omitted scrollbar while locking the layout that was measured.
-    view.layout = view.split ? 'split' : 'unified'
-    view.resize(width + 1, lines)
-    view.bare = true
-    const grid = new Grid(width + 1, lines)
-    view.draw(grid, { x: 0, y: 0, w: width + 1, h: lines })
-    term.restore()
-    process.stdout.write(grid.ansi(lines, width))
-    mark('printed')
-    process.exit(0)
+  app.themeSetting = await setting
+  /** Applies the resolved theme using the saved setting and detected terminal background. */
+  const showTheme = () => {
+    app.terminalTheme = term.background
+    app.showTheme()
   }
 
-  const parser = new InputParser()
+  // Usually the background reply has arrived. A late reply triggers a repaint.
+  showTheme()
   /** Pending escape sequences (such as OSC 52 clipboard copies) emitted with the next frame. */
   let pending = ''
   redraw = () => {
@@ -137,14 +132,10 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     // Trigger whole-file highlighting for newly visible or unfolded files.
     void upgrades?.kick()
   }
-  term.start((data) => {
-    for (const e of parser.feed(data)) {
-      if (e.type !== 'reply') app.input(e)
-      else {
-        term.reply(e.kind, e.value)
-        ;[app.graphics, app.cell] = [term.graphics, term.cell]
-      }
-    }
+  term.start((events) => {
+    for (const e of events) app.input(e)
+    ;[app.graphics, app.cell] = [term.graphics, term.cell]
+    if (term.background !== app.terminalTheme) showTheme()
     redraw()
   })
   process.stdout.on('resize', () => {
@@ -209,8 +200,8 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   }
 }
 
-function open(url: string, openCmd: string | null) {
-  const { cmd, args } = urlOpenCommand(url, openCmd)
+function open(url: string) {
+  const { cmd, args } = urlOpenCommand(url, null)
   spawn(cmd, args, { detached: true, stdio: 'ignore' })
     .on('error', () => {})
     .unref()
@@ -228,6 +219,7 @@ async function readPatch({ diffSource, cwd }: TuiOptions, term: Terminal): Promi
   try {
     return (await getDiff(diffSource, cwd)).patch
   } catch (err) {
+    await term.asked(ASKED_MS)
     term.restore()
     console.error((err as Error).message)
     return process.exit(1)

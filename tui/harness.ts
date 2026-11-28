@@ -63,6 +63,8 @@ export interface Run {
   opened: string[]
   /** Count of asynchronous redraws requested outside input handling. */
   redraws: number
+  /** Theme settings passed to saveTheme. */
+  themes: string[]
   /** Optional test handler invoked when `r` is pressed. */
   refresh?: () => Promise<string | undefined>
   type(keys: string): Promise<void>
@@ -87,6 +89,7 @@ export async function open(
     copied: [],
     opened: [],
     redraws: 0,
+    themes: [],
     app: undefined as unknown as App,
     async type(s: string) {
       const parser = new InputParser()
@@ -113,6 +116,7 @@ export async function open(
       },
       redraw: () => void run.redraws++,
       refresh: async () => run.refresh?.(),
+      saveTheme: async (t) => void run.themes.push(t),
     },
     !!opts.send,
   )

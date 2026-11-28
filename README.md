@@ -137,75 +137,50 @@ skepsis --git                    # force git in a jj-colocated repo
 
 ### In the terminal
 
-`--tui` shows the diff in the terminal instead of a browser, with no server. It
-works two ways:
+Pass `--tui` to review diffs in the terminal instead of a browser. It works as a standalone command with the same diff flags as the web UI (`-r`, `-f`, `-t`,
+`--git`, paths), or as a pager reading a patch from stdin.
 
-- As a pager: with the patch on stdin, as when jj or git runs it as its pager,
-  it shows that patch. See below to set it up.
-- On its own: with a range flag, `--git`, or paths, or with stdin a terminal, it
-  runs the diff those flags give, as the browser would.
+Press `?` for shortcuts. Beyond vim-style navigation, folding, and search, the
+TUI supports side-by-side diffs (`s`, automatic at 160+ columns), a files panel
+(`b`), a fuzzy file picker (`ctrl-p`), Markdown previews and kitty-graphics
+images (`m`), and light/dark themes (`t`, matched to the terminal background by
+default).
 
-To use it as jj's pager, or as git's for its diffs:
+Viewed marks (`v` for files, `V` for hunks) are shared with the web UI.
+`--send` comments work on cursor lines, `x`-selected lines, or mouse-selected
+text (`c`), using the same JSON format as the web UI. When diffing the working
+copy, `r` reloads the diff in place and background polling shows a notice when
+files change on disk (pass `--no-poll` to disable). As a pager for `jj diff`,
+`jj show`, or `jj interdiff` (on Linux, or macOS with Node 26+), skepsis
+inspects its parent process so `r`, polling, and `--send` metadata work just
+like standalone mode and the web UI.
 
+Browser-only flags (`--host`, `--port`, `--no-open`, `--open-cmd`, and `--dev`)
+can't be combined with `--tui`.
+
+#### Pager config in jj
+
+Add it as a scoped pager only for diff commands so `jj log` keeps your usual pager:
+
+```toml
+[ui]
+diff-formatter = ":git"
+
+[[--scope]]
+--when.commands = ["diff", "show", "interdiff"]
+[--scope.ui]
+pager = ["skepsis", "--tui"]
 ```
-jj config set --user ui.pager 'skepsis --tui'
-jj config set --user ui.diff-formatter :git
+
+#### Pager config in git
+
+```sh
 git config --global pager.diff 'skepsis --tui'
 git config --global pager.show 'skepsis --tui'
 ```
 
-jj has one pager for every command. Output that isn't a patch, such as `jj
-log`'s, is printed as is without paging. To keep `less` for those, pipe the
-patch instead: `jj diff --git | skepsis --tui`.
-
-If the patch fits the screen, skepsis prints it and exits, as `less -F` does.
-When stdout isn't a terminal, the patch is passed through unchanged.
-
-As a pager, skepsis reads the command that printed the patch from its parent
-process, on Linux and, with Node 26 or later, on macOS. It can run `jj diff`,
-`jj show`, and `jj interdiff` again, with their range flags and paths. For git,
-for output options such as `--stat` or `--context`, and for any other command,
-it has nothing to run again.
-
-`--send` works as it does in the page: `c` opens a comment box on the cursor's
-line, lines selected with `x`, or text selected in the diff with the mouse.
-`enter` sends it with the same JSON, including `columns` and the marked excerpt
-in `prompt` for selected text. While the box is open, the text stays selected.
-If the command fails, the box stays open with the comment and shows the
-command's stderr, or else its exit status and the end of its stdout. As a pager
-with nothing to run again, the JSON's `diff.command` is `stdin` and
-`diff.toWorkingCopy` is false. `--open-cmd` opens the links clicked in the
-Markdown preview, and `--tab-size` applies too. `--host`, `--port`, `--no-open`,
-and `--dev` are for the browser. `--tui` refuses them.
-
-`r` runs the diff again and shows it, keeping the cursor on the same line at
-the same place on the screen, or says that the diff is empty now. Hunks that
-changed come back unviewed. While the diff ends at the working copy, skepsis
-also runs it every two seconds, as the page does, unless you pass `--no-poll`.
-When that finds a different diff, the diff on screen stays. A notice at the
-bottom right (or top right if the cursor would be under it) shows "The diff
-changed on disk · N files · r refresh" and the changed files until you press
-`r`, or until the diff changes back. In a comment box, `r` is typed as text, so
-close the box first.
-
-Syntax colors come first from each hunk's own lines, then from the whole file
-once skepsis has read both versions, by the blob ids in the patch or, for a git
-working tree, from disk. So a hunk that starts inside a multi-line string or
-block comment isn't colored inside out. Hunks keep their own colors when a
-version's lines don't match the hunk, when the file is over 512 KB or minified,
-or when the patch is printed because it fits on one screen.
-
-Press `?` for the keys. Besides moving, folding, and searching, there's side by
-side (`s`, automatic from 160 columns), a files panel (`b`), a fuzzy file picker
-(`ctrl-p`), and text selection with the mouse, copied when you let go. `m` shows
-the cursor's file rendered: a Markdown preview, with images in terminals that
-support the kitty graphics protocol, or an image file's old and new versions.
-The new version is the one in the diff, from the repository, or for a git
-working tree, from disk.
-Outside a search, `n` and `p` go to the next and previous file. In a search,
-`n` and `N` go to the next and previous match. `ctrl-c` quits, as `q` does.
-While the patch is still coming, it also stops the command writing it, as it
-would without skepsis.
+Non-patch output (like `--stat` or `--summary`) is printed as-is without
+paging, and if stdout isn't a terminal, the patch is passed through unchanged.
 
 ## How it works
 
@@ -259,11 +234,10 @@ Viewed state is stored per file in `~/.local/share/skepsis/` using the file's
 content hash (the git object ID from the diff header). If the file changes, the
 hash no longer matches and it automatically shows as unviewed again.
 
-With `--tui`, `v` marks the cursor's file viewed or not, as on the page, which
-shows the same marks. `V` marks a single hunk, which only the terminal shows. A
-file whose hunks are all marked is marked too. Hunk marks are kept beside the
-file marks, in the format of jjr, a terminal diff reviewer, so the two share
-them. What is viewed opens folded, with a check on its header.
+In `--tui` mode, `v` toggles a file's viewed mark (shared with the web UI); `V`
+toggles a single hunk. Marking every hunk in a file marks the file itself. Hunk
+marks are stored beside the file marks in jjr's format so the two tools share
+them. Viewed files and hunks open folded.
 
 ### Sending comments to another program
 
@@ -334,26 +308,22 @@ The JSON sent to stdin looks like this:
 }
 ````
 
-`side` is `additions` or `deletions`, and `lines` (1-based, inclusive) are in
-that side's numbering. `columns` is set when the comment is on selected text
-rather than whole lines: where the text starts in the first line and ends
-(exclusive) in the last, 0-based, in UTF-16 code units. The prompt then marks
-the text in the excerpt with `⟦` and `⟧`. `code` is an excerpt of that side around the lines
-commented on, in runs of consecutive lines, each with its own first and last
-line. There's more than one run when the lines commented on span lines the
-diff doesn't show. `changes` lists the changes among the
-lines commented on, or is null when they are all context lines. Each entry is
-one run of removed and added lines. It has `deletions` and `additions`, each
-the first and last line removed or added, in its own side's numbering, or null
-when that side has none. It also has `diff`, the change as a unified diff,
-which the prompt includes too. Where a side has more than 12 lines, `diff` has
-12 lines of each side, from two lines before the first line commented on, with
-`…` lines for what it leaves out. `blob` is the ID of the
-version of the file those line numbers refer to (old or new, by `side`), or
-null where the diff has none, as for an added file's old side or a pure
-rename. It's the version on the page, which is older than the file on disk if
-the file changed since the page last refreshed. `prompt` is all of it as plain text, for consumers that only want a
-message.
+- `side` and `lines`: `additions` or `deletions`, and the 1-based inclusive line
+  range in that side's numbering.
+- `columns`: set for text selections (0-based `[start, end)` UTF-16 code units
+  in the first and last line), or `null` for whole lines. `prompt` marks
+  selected text with `⟦` and `⟧`.
+- `code`: excerpt of that side around the commented lines, split into separate
+  runs if the range spans hidden lines.
+- `changes`: change runs touching the commented lines, or `null` if they are all
+  context. Each entry has `deletions` and `additions` line ranges (`null` when
+  that side has none) plus a unified `diff` snippet, capped at 12 lines per side
+  with `…` for omitted lines.
+- `blob`: git object ID of the file version shown when commenting (which may be
+  older than disk if the file changed before a refresh), or `null` when there is
+  none (e.g. an added file's old side or a pure rename).
+- `prompt`: the full comment formatted as plain text, for consumers that only
+  want a message.
 
 Exit 0 means the comment was delivered, and the page keeps the comment in the
 diff, under the line it was on, until you dismiss it or reload. skepsis ignores

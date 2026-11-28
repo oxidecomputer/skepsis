@@ -45,6 +45,7 @@ export type Outcome =
   | 'view-hunk'
   | 'view-file'
   | 'refresh'
+  | 'theme'
   // oxlint-disable-next-line typescript/no-invalid-void-type -- key handlers return void methods' results
   | void
 
@@ -550,6 +551,8 @@ export class View {
         return 'copy'
       case 'r':
         return 'refresh'
+      case 't':
+        return 'theme'
       case 'v':
       case 'V':
         if (!this.marks) this.message = 'The viewed marks are still loading'

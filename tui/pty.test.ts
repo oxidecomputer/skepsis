@@ -63,13 +63,49 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     expect(fromFile.toString() === text).toBeTruthy()
   })
 
-  it('prints a patch that fits the screen, and exits', async () => {
-    const r = await runPty(small, [['wait', 3]])
+  it('opens a short patch in the interactive TUI', async () => {
+    const r = await runPty(small, [
+      ['write', 'q'],
+      ['wait', 3],
+    ])
     expect(r.alive).toBe(false)
     expect(r.exit).toBe(0)
     // oxlint-disable-next-line no-control-regex -- escape sequences
-    expect(r.raw).not.toMatch(/\x1b\[\?1049h/)
-    expect(r.screen.some((l) => l.includes('fn twelve() {}'))).toBeTruthy()
+    expect(r.raw).toMatch(/\x1b\[\?1049h/)
+  })
+
+  it("draws in the terminal background's theme from the first frame, and t saves the other", async () => {
+    /** 24-bit SGR background escape sequences for the dark and light diff backgrounds. */
+    const DARK = '48;2;13;17;23m'
+    const LIGHT = '48;2;255;255;255m'
+    const home = mkdtempSync(join(tmpdir(), 'skepsis-tui-home-'))
+    const light = await runPty(big, [['answer', 'rgb:ffff/ffff/ffff']], { cwd: demo })
+    // The reply came before the first frame, so no frame was dark.
+    expect(light.raw).toContain(LIGHT)
+    expect(light.raw).not.toContain(DARK)
+    expect(await colorOf(light.raw, 30, 100, 'skepsis ', true)).toBe(0xf5f7f9)
+    const toggled = await runPty(
+      big,
+      [
+        ['answer', 'rgb:ffff/ffff/ffff'],
+        ['write', 't'],
+      ],
+      { cwd: demo, env: { HOME: home } },
+    )
+    expect(await colorOf(toggled.raw, 30, 100, 'skepsis ', true)).toBe(0x161b22)
+    expect(status(toggled.screen)).toMatch(/dark theme/)
+    const saved = JSON.parse(
+      readFileSync(join(home, '.local', 'share', 'skepsis', 'settings.json'), 'utf8'),
+    )
+    expect(saved).toStrictEqual({ tuiTheme: 'dark' })
+    // Saved setting overrides the terminal background.
+    const pinned = await runPty(small, [['answer', 'rgb:ff/ff/ff']], {
+      env: { HOME: home },
+    })
+    expect(pinned.raw).toContain(DARK)
+    // Fall back to dark when the terminal does not answer OSC 11.
+    const plain = await runPty(small, [['answer']])
+    expect(plain.raw).toContain(DARK)
   })
 
   it('q leaves the screen as it was, Q leaves the last frame', async () => {
@@ -450,14 +486,6 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
       { command: ['node', join(dist, 'cli.js'), '--tui'] },
     )
     expect(r.alive).toBe(false)
-  })
-
-  it('a diff that fits one screen at 159 columns prints unified, as it was measured', async () => {
-    // Side by side starts at 160 columns. Printed inline, the view gets 1 more column, since it has
-    // no scrollbar.
-    const r = await runPty(small, [['wait', 3]], { rows: 60, cols: 159 })
-    expect(r.alive).toBe(false)
-    expect(r.screen.some((l) => l.includes('│'))).toBe(false)
   })
 
   it('ctrl-c stops the pager and the command still writing its patch', async () => {

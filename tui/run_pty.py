@@ -11,8 +11,10 @@ print what it wrote as JSON: {"output": <base64>, "exit": <wait status or null>,
     run_pty.py ROWS COLS PATCH STEPS_JSON -- COMMAND...
 
 Steps: ["write", text], ["sleep", seconds], ["signal", "TERM"], ["resize", rows, cols],
-["answer"] (reply from now on to the queries a kitty-like terminal answers), ["close"] (close the
-pty's master side, as a terminal window closing does), ["wait", seconds] (for the exit).
+["answer", background] (reply from now on to the queries a kitty-like terminal answers, from the
+start as the first step, and with a background such as "rgb:ffff/ffff/ffff", to OSC 11 too),
+["close"] (close the pty's master side, as a terminal window closing does), ["wait", seconds] (for
+the exit).
 """
 import base64, fcntl, json, os, pty, select, signal, struct, sys, termios, time
 
@@ -20,6 +22,8 @@ REPLIES = [
     (b"\x1b[?u", b"\x1b[?0u"),
     (b"\x1b_Gi=31,", b"\x1b_Gi=31;OK\x1b\\"),
     (b"\x1b[16t", b"\x1b[6;16;8t"),
+    # OSC 11 background query, answered only when the answer step supplies a color.
+    (b"\x1b]11;?\x1b\\", None),
     (b"\x1b[c", b"\x1b[?62;c"),
 ]
 
@@ -43,6 +47,7 @@ def main():
         os.execvp(argv[0], argv)
     out = bytearray()
     answer = False
+    background = None
     answered = 0
     status = None
     closed = False
@@ -53,6 +58,9 @@ def main():
             return
         start = answered
         for q, a in REPLIES:
+            a = a or (background and b"\x1b]11;" + background.encode() + b"\x1b\\")
+            if not a:
+                continue
             at = out.find(q, start)
             while at >= 0:
                 os.write(fd, a)
@@ -74,6 +82,8 @@ def main():
             out.extend(chunk)
             reply()
 
+    if steps and steps[0][0] == "answer":
+        answer, background = True, (steps.pop(0) + [None])[1]
     pump(1.5)
     for step in steps:
         kind = step[0]
@@ -83,7 +93,7 @@ def main():
         elif kind == "sleep":
             pump(step[1])
         elif kind == "answer":
-            answer = True
+            answer, background = True, (step + [None])[1]
             reply()
             pump(0.3)
         elif kind == "signal":

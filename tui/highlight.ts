@@ -22,7 +22,7 @@ import type {
 import languages from '../node_modules/@pierre/highlights/dist/languages.js'
 import { expandTabs, type Hunk, type Line, type Patch, type Side } from './patch.ts'
 import { BOLD, ITALIC, UNDERLINE } from './grid.ts'
-import { hex } from './theme.ts'
+import { hex, theme, type ThemeName } from './theme.ts'
 
 const off = process.env['SKEPSIS_HIGHLIGHT'] === 'off'
 // Per-language lexer modules live in dist/lexers (copied by tsdown.config.ts) when bundled, or in
@@ -39,9 +39,10 @@ const moduleOfId = new Map<number, string | undefined>()
 
 interface Lexer {
   h: Highlighter
-  theme: unknown
+  themes: Record<ThemeName, Theme>
 }
-const done = new WeakSet<Hunk>()
+/** Theme last used to highlight each hunk, so theme switches re-highlight it. */
+const done = new WeakMap<Hunk, ThemeName>()
 const colorOf = new Map<string, number>()
 
 /** Exact filename-to-language overrides missing from Pierre's alias table: shell dotfiles,
@@ -111,9 +112,12 @@ export function load(langs: Iterable<string | undefined>): Promise<unknown> {
     let p = lexers.get(module)
     if (!p) {
       p = Promise.all([import(new URL(`${module}.js`, langsDir).href), pierre()])
-        .then(async ([{ default: language }, { createHighlighter, theme }]) => {
-          const h = await createHighlighter({ langs: [language], themes: [theme] })
-          ready.set(module, { h, theme })
+        .then(async ([{ default: language }, { createHighlighter, themes }]) => {
+          const h = await createHighlighter({
+            langs: [language],
+            themes: [themes.dark, themes.light],
+          })
+          ready.set(module, { h, themes })
           return h
         })
         .catch(() => {
@@ -132,19 +136,23 @@ export function load(langs: Iterable<string | undefined>): Promise<unknown> {
 const lexerOf = (lang: string | undefined) =>
   lang ? ready.get(moduleOf(lang)!) : undefined
 
-/** The highlighter and its theme, imported on first use, or early with `pierre()` to load while
- * the patch is read. */
+/** Lazily imports Pierre's core highlighter and the GitHub dark and light themes the web UI uses.
+ * Call `pierre()` early to overlap loading with reading the patch. */
 let core:
   | Promise<{
       createHighlighter: typeof createHighlighter
-      theme: Theme
+      themes: Record<ThemeName, Theme>
     }>
   | undefined
 export const pierre = () =>
   (core ??= Promise.all([
     import('@pierre/highlights/core'),
     import('@pierre/highlights/themes/github-dark-default'),
-  ]).then(([c, t]) => ({ createHighlighter: c.createHighlighter, theme: t.default })))
+    import('@pierre/highlights/themes/github-light-default'),
+  ]).then(([c, dark, light]) => ({
+    createHighlighter: c.createHighlighter,
+    themes: { dark: dark.default, light: light.default },
+  })))
 /** Maps Pierre `fontStyle` bitflags to Grid cell attributes. */
 const FONT_STYLES = [
   [1, ITALIC],
@@ -153,10 +161,12 @@ const FONT_STYLES = [
 ] as const
 
 /** Tokenizes `texts` joined with newlines and returns one token array per line. */
-const tokensOf = ({ h, theme }: Lexer, lang: string, texts: string[]) =>
+const tokensOf = ({ h, themes }: Lexer, lang: string, texts: string[]) =>
   texts.length
-    ? h.codeToTokens(texts.join('\n'), { lang: lang as never, theme: theme as never })
-        .tokens
+    ? h.codeToTokens(texts.join('\n'), {
+        lang: lang as never,
+        theme: themes[theme] as never,
+      }).tokens
     : []
 
 /** Converts a line's themed tokens into flat `Line.syntax` [end, color, attr] triples. */
@@ -197,11 +207,11 @@ export function colorize(text: string, fence: string): number[][] | undefined {
 /** Highlights both sides of hunk `h` if its lexer is loaded. Returns true when finished or when the
  * file has no lexer. */
 export function highlightHunk(patch: Patch, h: Hunk): boolean {
-  if (done.has(h)) return true
+  if (done.get(h) === theme) return true
   const lang = langOf(patch.files[h.file]!.path)
   const lexer = lexerOf(lang)
   if (lang && !lexer) return false
-  done.add(h)
+  done.set(h, theme)
   if (!lexer) return true
   tokenize(lexer, lang!, sideLines(h, 'old'))
   tokenize(lexer, lang!, sideLines(h, 'new'))

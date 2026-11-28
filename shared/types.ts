@@ -17,9 +17,10 @@ export const TOKEN_HEADER = 'X-Skepsis-Token'
 
 // --- UI types ---
 
-/** Color scheme. 'system' follows the OS preference; 'light' and 'dark' force
- *  it (e.g. light diffs on a dark desktop). One list drives the API schema,
- *  the toggle, and the client's data-theme validation. */
+/** Color scheme. 'system' follows the OS preference in the page and the
+ *  terminal's background in the TUI; 'light' and 'dark' force it (e.g. light
+ *  diffs on a dark desktop). One list drives the API schema, the toggle, and
+ *  the client's data-theme validation. */
 export const THEME_MODES = ['light', 'dark', 'system'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
 

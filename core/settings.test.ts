@@ -41,6 +41,15 @@ describe('loadTheme/saveTheme', () => {
     expect(await settings.loadTheme()).toBe('system')
   })
 
+  it('stores web and TUI themes independently', async () => {
+    await settings.saveTheme('light', 'theme')
+    await settings.saveTheme('dark', 'tuiTheme')
+    expect(await settings.loadTheme('theme')).toBe('light')
+    expect(await settings.loadTheme('tuiTheme')).toBe('dark')
+    await settings.saveTheme('system', 'theme')
+    expect(await settings.loadTheme('tuiTheme')).toBe('dark')
+  })
+
   it('falls back to system on garbage', async () => {
     const path = join(home, '.local', 'share', 'skepsis', 'settings.json')
     await mkdir(join(home, '.local', 'share', 'skepsis'), { recursive: true })
