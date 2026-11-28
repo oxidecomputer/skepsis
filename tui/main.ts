@@ -21,6 +21,8 @@ export interface TuiOptions {
   send: string | null
   /** --tab-size */
   tabSize: number
+  /** Poll for changes when the diff ends at the working copy (disabled by --no-poll). */
+  poll: boolean
 }
 
 /** SKEPSIS_TRACE=<file>: startup marks, in ms since the process started, appended at exit. */

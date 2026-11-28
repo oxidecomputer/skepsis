@@ -161,14 +161,30 @@ patch instead: `jj diff --git | skepsis --tui`.
 If the patch fits the screen, skepsis prints it and exits, as `less -F` does.
 When stdout isn't a terminal, the patch is passed through unchanged.
 
+As a pager, skepsis reads the command that printed the patch from its parent
+process, on Linux and, with Node 26 or later, on macOS. It can run `jj diff`,
+`jj show`, and `jj interdiff` again, with their range flags and paths. For git,
+for output options such as `--stat` or `--context`, and for any other command,
+it has nothing to run again.
+
 `--send` works as it does in the page: `c` opens a comment box on the cursor's
 line or the selected lines, and `enter` sends it, with the same JSON. If the
 command fails, the box stays open with the comment and shows the command's
-stderr, or else its exit status and the end of its stdout. As a pager, skepsis
-can't tell which command printed the patch, so the JSON's `diff.command` is
-`stdin` and `diff.toWorkingCopy` is false. `--open-cmd` opens the links clicked
-in the Markdown preview, and `--tab-size` applies too. `--host`, `--port`,
-`--no-open`, and `--dev` are for the browser. `--tui` refuses them.
+stderr, or else its exit status and the end of its stdout. As a pager with
+nothing to run again, the JSON's `diff.command` is `stdin` and
+`diff.toWorkingCopy` is false. `--open-cmd` opens the links clicked in the
+Markdown preview, and `--tab-size` applies too. `--host`, `--port`, `--no-open`,
+and `--dev` are for the browser. `--tui` refuses them.
+
+`r` runs the diff again and shows it, keeping the cursor on the same line at
+the same place on the screen, or says that the diff is empty now. Hunks that
+changed come back unviewed. While the diff ends at the working copy, skepsis
+also runs it every two seconds, as the page does, unless you pass `--no-poll`.
+When that finds a different diff, the diff on screen stays. A notice at the
+bottom right (or top right if the cursor would be under it) shows "The diff
+changed on disk · N files · r refresh" and the changed files until you press
+`r`, or until the diff changes back. In a comment box, `r` is typed as text, so
+close the box first.
 
 Press `?` for the keys. Besides moving, folding, and searching, there's side by
 side (`s`, automatic from 160 columns), a files panel (`b`), a fuzzy file picker

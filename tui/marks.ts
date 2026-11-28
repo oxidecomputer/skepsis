@@ -44,6 +44,25 @@ export class PatchMarks {
     return new PatchMarks(patch, marked, await Marks.load(cwd))
   }
 
+  /** Maps viewed state from `before` onto this replacement patch, matching files by path and hunks
+   * by hunk key. */
+  viewedIn(before: PatchMarks): { files: boolean[]; hunks: boolean[] } {
+    const files = new Set(
+      before.#patch.files.filter((_, i) => before.files[i]).map((f) => f.path),
+    )
+    const hunks = new Set(
+      before.#marked.flatMap((f, i) =>
+        f.hunks.filter((_, j) => before.hunks[before.#patch.files[i]!.hunks[j]!]),
+      ),
+    )
+    return {
+      files: this.#patch.files.map((f) => files.has(f.path)),
+      hunks: this.#patch.hunks.map((h) =>
+        hunks.has(this.#marked[h.file]!.hunks[h.indexInFile]!),
+      ),
+    }
+  }
+
   #update() {
     const store = this.#store
     this.files = this.#marked.map((f) => store.fileViewed(f))

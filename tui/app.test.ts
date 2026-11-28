@@ -14,6 +14,7 @@ import { Images, picture } from './images.ts'
 import { InputParser } from './input.ts'
 import { layout } from './markdown.ts'
 import { sanitizeTerminalOutput } from './pager.ts'
+import { parsePatch } from './patch.ts'
 import { screenOf } from './pty.ts'
 import { Screen } from './screen.ts'
 import { frameBytes } from './term.ts'
@@ -218,6 +219,10 @@ it('draws a message at the right of the status row, and only an error in the err
     /src\/lib.rs:1 \(new\) +sent: src\/lib.rs:1$/,
   )
   expect([fgOf('skepsis'), fgOf('sent:')]).toStrictEqual([colors.statusFg, colors.fg])
+  run.refresh = () => Promise.reject(new Error('jj: no repository here\nmore'))
+  await run.type('r')
+  expect(run.screen().split('\n').at(-1)).toMatch(/ jj: no repository here$/)
+  expect([fgOf('skepsis'), fgOf('jj:')]).toStrictEqual([colors.statusFg, colors.error])
 })
 
 it('cuts a long error at five lines, and gives the message of a send that throws', async () => {
@@ -332,7 +337,7 @@ it('a click in the picker goes to that file', async () => {
 })
 
 it('help lists the keys over the dimmed diff, and a key closes it', async () => {
-  const run = await open(basic, { height: 23 })
+  const run = await open(basic, { height: 24 })
   await run.type('?')
   expect(run.screen()).toMatchSnapshot()
   await run.type('j')
@@ -535,6 +540,20 @@ it('a scrollbar drag onto the status row scrolls to the end', async () => {
   expect(run.screen()).toContain('+2')
 })
 
+it('r showing an empty diff says so, and keys there say why they do nothing', async () => {
+  const run = await open(log, { height: 10, send: true })
+  run.refresh = async () => {
+    run.app.update(parsePatch(''))
+    return undefined
+  }
+  await run.type('r')
+  expect(run.screen()).toContain('The diff is empty')
+  // The status row has no file segment when the diff is empty.
+  expect(run.screen().split('\n').at(-1)).not.toMatch(/·\s+·|·$/)
+  await run.type('jketabmc')
+  expect(run.app.view.message).toBe('c comments on lines: put the cursor on a line')
+})
+
 it('a terminal too narrow for text after the gutter shows each line on one row', async () => {
   const run = await open(basic, { width: 15, height: 20 })
   const v = run.app.view
@@ -567,6 +586,62 @@ it('a Markdown table narrowed below a wide character lays out', () => {
   expect(() => layout(md, 20, hooks)).not.toThrow()
 })
 
+/** Generates numbered hunk context lines from `from` through `to`. */
+const ctx = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => ` line ${from + i}\n`).join('')
+
+/** Installs a paused refresh handler that loads `next` when the returned callback is called. */
+function refreshTo(run: Awaited<ReturnType<typeof open>>, next: string) {
+  let finish!: () => void
+  run.refresh = () =>
+    new Promise((done) => {
+      finish = () => {
+        run.app.update(parsePatch(next, 4))
+        done(undefined)
+      }
+    })
+  return () => finish()
+}
+
+it('a comment box opened while r runs stays on its line, which r can renumber', async () => {
+  const twenty = file(
+    'f.txt',
+    `@@ -1,20 +1,20 @@\n${ctx(1, 9)}-line 10\n+line ten\n${ctx(11, 20)}`,
+  )
+  // Insert a line at the top, shifting "line ten" from line 10 to line 11.
+  const shifted = file(
+    'f.txt',
+    `@@ -1,20 +1,21 @@\n+new first line\n${ctx(1, 9)}-line 10\n+line ten\n${ctx(11, 20)}`,
+  )
+  const run = await open(twenty, { send: true, height: 30 })
+  const v = run.app.view
+  while (v.cursorRow.left?.text !== 'line ten') v.key('j')
+  const finish = refreshTo(run, shifted)
+  run.app.key('r')
+  run.app.key('c')
+  for (const k of 'about ten') run.app.key(k === ' ' ? 'space' : k)
+  finish()
+  await run.app.busy
+  expect(v.cursorRow.left?.text).toBe('line ten')
+  run.app.key('enter')
+  await run.app.busy
+  expect(run.sent[0]).toMatchObject({ lines: [11, 11], text: 'about ten' })
+})
+
+it('a search started while r runs goes on in the new diff', async () => {
+  const long = file('f.txt', `@@ -1,60 +1,60 @@\n${ctx(1, 59)}-line 60\n+line sixty\n`)
+  const short = file('f.txt', '@@ -1,2 +1,2 @@\n-line 1\n+line one\n line 2\n')
+  const run = await open(long, { height: 20 })
+  await run.type('G')
+  const finish = refreshTo(run, short)
+  run.app.key('r')
+  run.app.key('/')
+  finish()
+  await run.app.busy
+  await run.type('one')
+  expect(run.app.view.cursorRow.left?.text).toBe('line one')
+})
+
 it('a mode change, and an empty file added, show their mode lines', async () => {
   const patch = [
     'diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n',
@@ -574,6 +649,15 @@ it('a mode change, and an empty file added, show their mode lines', async () => 
   ].join('')
   const run = await open(patch, { height: 8 })
   expect(run.screen()).toMatchSnapshot()
+})
+
+it('the notice of a change on disk tells apart the commits of a git log -p', async () => {
+  const run = await open(log)
+  run.app.changed(parsePatch(log.replace('+TWO', '+Two')))
+  expect(run.app.notice).toStrictEqual([
+    'The diff changed on disk · 1 file · r refresh',
+    'a.txt',
+  ])
 })
 
 it('a wrapped line numbered 100000 or more is drawn whole, its gutter wider', async () => {
@@ -671,4 +755,12 @@ it('escapes non-SGR control sequences on non-patch passthrough while preserving 
   expect(out).not.toContain('\x07')
   expect(out).not.toContain('\x9b')
   expect(out).toContain('␛]52;c;aGk=\\x07␛[2J\\x9b31m')
+})
+
+it('ignores files-panel navigation when the patch is empty after a refresh', async () => {
+  const run = await open(basic)
+  run.app.update(parsePatch(''))
+  await run.type('bjk')
+  expect(run.app.quit).toBeUndefined()
+  expect(run.screen()).toContain('The diff is empty')
 })

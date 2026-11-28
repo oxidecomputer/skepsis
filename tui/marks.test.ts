@@ -19,6 +19,7 @@ import { hunkKey, parsePatch } from './patch.ts'
 const home = await isolateVcsConfig()
 const { buildApp } = await import('../server/app.ts')
 const { fixture, open } = await import('./harness.ts')
+const { PatchMarks } = await import('./marks.ts')
 
 let tmp: string
 let n = 0
@@ -91,6 +92,11 @@ describe('keys', () => {
     expect(new Set(keys).size).toBe(3)
   })
 })
+
+/** Builds a minimal single-file git patch for `path`, with an index line of `blobs` and the hunks
+ * in `body`. */
+const file = (path: string, body: string, blobs: string) =>
+  `diff --git a/${path} b/${path}\nindex ${blobs} 100644\n--- a/${path}\n+++ b/${path}\n${body}`
 
 describe('a path git quotes', () => {
   it('is unquoted, and the file can be marked viewed', async () => {
@@ -183,6 +189,22 @@ describe('v and V', () => {
     const r = await open(basic, { marks: await dir() })
     await r.type('V')
     expect(r.app.view.message).toBe('V marks the hunk the cursor is in: use v for the file')
+  })
+
+  it("leave the marks of a diff r shows while they're written", async () => {
+    const cwd = await dir()
+    const a = file('a.txt', '@@ -1,2 +1,2 @@\n-a\n+A\n b\n', '1111111..2222222')
+    const b = file('b.txt', '@@ -1,2 +1,2 @@\n-c\n+C\n d\n', '3333333..4444444')
+    const r = await open(a + b, { marks: cwd, height: 20 })
+    // The same files in the other order.
+    const next = parsePatch(b + a, 4)
+    const nextMarks = await PatchMarks.load(next, cwd)
+    // Start a mark write on a.txt, then deliver a refreshed diff before it completes.
+    r.app.key('v')
+    await new Promise((done) => setImmediate(done))
+    r.app.update(next, nextMarks)
+    await r.app.busy
+    expect(r.app.view.marks).toBe(nextMarks)
   })
 
   it('look for a hunk once a V queued behind another mark runs', async () => {

@@ -68,7 +68,7 @@ const program = new Command()
       .env('SKEPSIS_OPEN')
       .default('', 'the system opener'),
   )
-  .option('--no-poll', "don't check for changes to the diff while the page is open")
+  .option('--no-poll', "don't check for changes to the diff while it's shown")
   .addOption(
     new Option('--tab-size <columns>', 'tab width in columns')
       .env('SKEPSIS_TAB_SIZE')
@@ -155,9 +155,13 @@ async function startTui() {
   // Loaded dynamically, as the server is below, so that a browser run never
   // loads the TUI.
   const { runTui } = await import('./tui/main.ts')
-  await runTui({ diffSource, cwd, send, tabSize: opts.tabSize }).catch((err: Error) =>
-    fail(err.message),
-  )
+  await runTui({
+    diffSource,
+    cwd,
+    send,
+    tabSize: opts.tabSize,
+    poll: opts.poll,
+  }).catch((err: Error) => fail(err.message))
 }
 
 const children: ReturnType<typeof spawn>[] = []

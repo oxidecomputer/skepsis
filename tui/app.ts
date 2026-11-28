@@ -6,16 +6,17 @@
  * Copyright Oxide Computer Company
  */
 
-// The whole screen, independent of any terminal: one layout function places the files panel, the
-// diff and its scrollbar, the Markdown preview, the status row, and the modal boxes (help, the
-// file picker, the image view) over a dimmed backdrop, all drawn into one grid. Input events go to
-// whatever has focus or is under the mouse. What reaches outside (the clipboard, links, sending a
-// comment) goes through Effects, and escape sequences for the next frame (images) through `out`.
-import { Grid, inside, type Rect } from './grid.ts'
+// Terminal-independent root UI controller. Lays out the files panel, the diff view and its
+// scrollbar, the Markdown preview, the status row, and modal overlays (help, file picker, image
+// viewer) over a dimmed backdrop into a single Grid, and routes input to the focused or hovered
+// pane. Side effects (clipboard, links, comments, refresh) go through Effects. Pending image escape
+// sequences are queued in `out`.
+import { BOLD, Grid, inside, type Rect } from './grid.ts'
 import type * as ImagesLib from './images.ts'
 import type { Images, Picture } from './images.ts'
 import type { SendInput } from '../core/send.ts'
 import type { Input } from './input.ts'
+import type { PatchMarks } from './marks.ts'
 import { drawHelp, FileList, helpRect, Picker } from './panels.ts'
 import type { Patch } from './patch.ts'
 import type { Preview } from './preview.ts'
@@ -31,6 +32,60 @@ export interface Effects {
   send(input: SendInput): Promise<string | undefined>
   /** Schedules a redraw after an asynchronous state change (such as comment delivery). */
   redraw(): void
+  /** Re-runs the diff for `r` and shows it if it changed. Resolves to an optional status message,
+   * or rejects when the diff can't be run. */
+  refresh(): Promise<string | undefined>
+}
+
+/** Labels for file-level reload changes, matching the web UI toast. */
+const CHANGE_LABELS = {
+  added: 'new in diff',
+  removed: 'gone from diff',
+  base: 'base changed',
+}
+
+const SIMILARITY = /^similarity index \d+%\n/gm
+// jj --color=always replaces literal ESC bytes in file content with U+241B (␛), whereas
+// parsePatch strips raw ANSI SGR sequences from `--color=never` output.
+const ESCAPED_ANSI = /␛\[[0-9;:]*m/g
+
+/** Extracts the raw patch slice belonging to file `i`, normalized for diff-change comparison. */
+const fileText = (p: Patch, i: number) =>
+  p.text
+    .slice(p.files[i]!.range[0], p.files[i + 1]?.range[0] ?? p.text.length)
+    .replace(SIMILARITY, '')
+    .replace(ESCAPED_ANSI, '')
+
+/** Indexes files by path, appending an occurrence suffix when `git log -p` repeats a path. */
+function byPath(p: Patch) {
+  const seen = new Map<string, number>()
+  return new Map(
+    p.files.map((f, i) => {
+      const n = seen.get(f.path) ?? 0
+      seen.set(f.path, n + 1)
+      return [n ? `${f.path} ${n}` : f.path, { ...f, i }]
+    }),
+  )
+}
+
+export function changedFiles(before: Patch, after: Patch): string[] {
+  const [old, cur] = [byPath(before), byPath(after)]
+  const out: string[] = []
+  for (const key of new Set([...old.keys(), ...cur.keys()])) {
+    const [o, c] = [old.get(key), cur.get(key)]
+    const path = (o ?? c)!.path
+    const status = !c
+      ? 'removed'
+      : !o
+        ? 'added'
+        : o.oldBlob !== c.oldBlob
+          ? 'base'
+          : undefined
+    if (status) out.push(`${path}  ${CHANGE_LABELS[status]}`)
+    else if (o!.newBlob !== c!.newBlob || fileText(before, o!.i) !== fileText(after, c!.i))
+      out.push(path)
+  }
+  return out
 }
 
 /** Screen region supporting mouse text selection and soft-wrap line joining. */
@@ -79,6 +134,10 @@ export class App {
   busy: Promise<unknown> = Promise.resolve()
   #press?: Press
   #marking: Promise<void> = Promise.resolve()
+  /** Reloaded patch deferred until the file picker closes. */
+  #waiting?: { patch: Patch; marks?: PatchMarks }
+  /** Floating change-notice lines shown until refreshed with `r` or reverted on disk. */
+  notice?: string[]
   #selection?: TextSelection
   #last?: Grid
 
@@ -121,6 +180,8 @@ export class App {
         this.picker.filter()
       } else this.view.paste(e.text)
     } else if (e.type === 'mouse') this.mouse(e)
+    // Apply any deferred patch reload once the picker has closed.
+    this.#update()
   }
 
   // Keys
@@ -148,12 +209,65 @@ export class App {
       const f = this.patch.files[v.file]
       this.#later(f && isImage(f.path) ? this.#showImage() : this.#togglePreview())
     } else if (out === 'help') this.help = true
+    else if (out === 'refresh')
+      this.#later(
+        this.effects.refresh().then(
+          (message) => {
+            if (message) v.message = message
+            this.effects.redraw()
+          },
+          (err: Error) => {
+            v.error = err.message.split('\n')[0]!
+            this.effects.redraw()
+          },
+        ),
+      )
     else if (out === 'view-hunk' || out === 'view-file') {
       // Serialize mark toggles so each reads the cursor left by the previous toggle.
       const file = out === 'view-file'
       this.#marking = this.#marking.then(() => this.#toggleViewed(file))
       this.#later(this.#marking)
     }
+  }
+
+  /** Replaces the displayed patch and marks, keeping the cursor's line where it is on screen and
+   * each fold on what it folds. Items that were viewed and no longer are unfold. Deferred while the
+   * file picker is open. */
+  update(patch: Patch, marks?: PatchMarks) {
+    this.#waiting = { patch, marks }
+    this.#update()
+  }
+
+  #update() {
+    const w = this.#waiting
+    const v = this.view
+    if (!w || this.picker) return
+    this.#waiting = undefined
+    const was = v.marks && w.marks?.viewedIn(v.marks)
+    v.load(w.patch)
+    if (w.marks) v.showMarks(w.marks, was)
+    else v.marks = undefined
+    if (this.files) this.files = new FileList(w.patch)
+    if (this.preview)
+      this.#later(this.preview.show(w.patch, v.file).then(() => this.effects.redraw()))
+    this.notice = undefined
+    this.effects.redraw()
+  }
+
+  /** Updates the floating on-disk change notice by comparing `patch` against the displayed diff (or
+   * clears it when undefined), redrawing only on change. */
+  changed(patch: Patch | undefined) {
+    const files = patch && changedFiles(this.view.patch, patch)
+    const n = files?.length ?? 0
+    const notice = n
+      ? [
+          `The diff changed on disk · ${n} ${n === 1 ? 'file' : 'files'} · r refresh`,
+          ...files!,
+        ]
+      : undefined
+    if (JSON.stringify(notice) === JSON.stringify(this.notice)) return
+    this.notice = notice
+    this.effects.redraw()
   }
 
   #later(p: Promise<unknown>) {
@@ -164,7 +278,7 @@ export class App {
     const list = this.files!
     if (k === 'j' || k === 'down' || k === 'k' || k === 'up') {
       list.select(list.selected + (k === 'j' || k === 'down' ? 1 : -1))
-      this.view.goToFile(list.file!)
+      if (list.file !== undefined) this.view.goToFile(list.file)
     } else if (k === 'tab' || k === 'esc' || k === 'enter') this.focus = 'diff'
     else if (k === 'b') this.#toggleFiles()
     else return false
@@ -482,6 +596,7 @@ export class App {
     for (const [y, c0, c1] of this.#selectedCells(grid))
       grid.paint(c0, c1, y, colors.textSelBg)
     this.#drawStatus(grid)
+    this.#drawNotice(grid, diff)
     this.#drawModal(grid)
     this.#last = grid
     return grid
@@ -575,6 +690,33 @@ export class App {
         )
       x += w + 2
     })
+  }
+
+  /** Draws the floating on-disk change notice at the bottom-right of the diff, moving it to the
+   * top-right when the cursor occupies the bottom rows. */
+  #drawNotice(grid: Grid, diff: Rect) {
+    if (!this.notice) return
+    const most = Math.max(1, Math.min(this.notice.length, diff.h - 3))
+    const lines = this.notice.slice(0, most)
+    if (this.notice.length > most)
+      lines[most - 1] = `and ${this.notice.length - most + 1} more`
+    const w = Math.min(diff.w - 2, Math.max(...lines.map(stringWidth)) + 4)
+    const h = lines.length + 2
+    const cursor = this.view.shown.findIndex((at) => at?.row === this.view.screen.cursor)
+    const low = diff.y + diff.h - h
+    const top = cursor >= 0 && diff.y + cursor >= low ? diff.y : low
+    const r = { x: diff.x + diff.w - w - 2, y: top, w, h }
+    if (r.x < diff.x || r.y < diff.y) return
+    grid.frame(r, style(colors.fg, colors.hunkBg), style(colors.hunkFg, colors.hunkBg))
+    lines.forEach((l, i) =>
+      grid.print(
+        r.x + 2,
+        r.y + 1 + i,
+        l,
+        style(i ? colors.fg : colors.fileFg, colors.hunkBg, i ? 0 : BOLD),
+        r.x + r.w - 2,
+      ),
+    )
   }
 
   #drawStatus(grid: Grid) {

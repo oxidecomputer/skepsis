@@ -14,6 +14,7 @@ import { urlOpenCommand } from '../core/openCommand.ts'
 import { buildPayload, oneAtATime, runSend } from '../core/send.ts'
 import { App } from './app.ts'
 import { Grid } from './grid.ts'
+import type { Follow } from './follow.ts'
 import { highlightAll, highlightHunk, langOf, load, pierre } from './highlight.ts'
 import { InputParser } from './input.ts'
 import type { TuiOptions } from './main.ts'
@@ -21,6 +22,10 @@ import { parsePatch } from './patch.ts'
 import { Terminal } from './term.ts'
 
 const { spawn } = process.getBuiltinModule('node:child_process')
+
+/** Polling interval in ms for diffs ending at the working copy. SKEPSIS_POLL_MS overrides it for
+ * tests. */
+const POLL_MS = Number(process.env['SKEPSIS_POLL_MS']) || 2000
 
 /** Escapes terminal control sequences and C0/C1 control characters in non-patch interactive output
  * while preserving ordinary whitespace (`\t`, `\n`, `\r`) and ANSI SGR color codes (`\x1b[...m`). */
@@ -32,7 +37,6 @@ export function sanitizeTerminalOutput(text: string): string {
     return `\\x${m.charCodeAt(0).toString(16).padStart(2, '0')}`
   })
 }
-
 export async function run(opts: TuiOptions, mark: (name: string) => void) {
   mark('imported')
   const term = new Terminal() // raw mode before anything can echo
@@ -52,6 +56,10 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   // oxlint-disable-next-line prefer-const
   let redraw: (() => void) | undefined
   const { cwd, send: command } = opts
+  /** Active diff source: from CLI flags, or when piped, inferred from the parent process once the
+   * patch is read, if skepsis can tell. */
+  let source = opts.diffSource
+  let follow: Follow | undefined
   const send = command
     ? oneAtATime((payload) =>
         runSend(command, payload, { cwd, env: { SKEPSIS_ROOT: cwd } }),
@@ -65,7 +73,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
       copy,
       open: (url) => open(url, opts.openCmd),
       send: async (input) => {
-        const r = await send!(buildPayload(opts.diffSource, cwd, input))
+        const r = await send!(buildPayload(source, cwd, input))
         if (r.ok) return undefined
         // When stderr was empty, include the last lines of stdout in case the command logged its
         // error there.
@@ -74,12 +82,22 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
           : r.error
       },
       redraw: () => redraw?.(),
+      refresh: async () => {
+        if (!follow)
+          return "r can't run the diff again: skepsis read it on stdin, from a command it can't tell"
+        return (await follow.refresh()) ? undefined : "The diff hasn't changed"
+      },
     },
     !!send,
     cwd,
   )
   const view = app.view
-  view.highlight = (h) => void highlightHunk(patch, patch.hunks[h]!)
+  // Read view.patch on each call, since `r` or a change on disk replaces the patch shown.
+  view.highlight = (h) => {
+    const p = view.patch
+    if (!highlightHunk(p, p.hunks[h]!))
+      void load([langOf(p.files[p.hunks[h]!.file]!.path)]).then(() => redraw?.())
+  }
   // Preload lexers for languages visible in the initial viewport before first draw.
   await load(
     [...view.screen.onScreen()].map(([i]) => langOf(patch.files[view.rows[i]!.file]!.path)),
@@ -130,19 +148,30 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   })
   redraw()
   mark('first-frame')
-  // After the first frame, so that reading them never delays it. As a pager, they're the marks
-  // of the diffs shown in the directory skepsis runs in, as the page's are.
-  void import('./marks.ts')
-    .then(({ PatchMarks }) => PatchMarks.load(patch, cwd, opts.diffSource?.interdiff))
-    .then((marks) => {
-      mark('marks')
-      app.view.showMarks(marks)
-      redraw()
-    })
-    .catch((err: Error) => {
-      app.view.message = `The viewed marks couldn't be read: ${err.message}`
-      redraw()
-    })
+  // After the first frame, so that none of it delays that: as a pager, the diff the parent
+  // printed; the viewed marks, which as a pager are those of the diffs shown in the directory
+  // skepsis runs in, as the page's are; and then following the diff.
+  void (async () => {
+    if (!source) source = (await import('./source.ts')).parentDiff(cwd) ?? null
+    mark('source')
+    const { PatchMarks } = await import('./marks.ts')
+    try {
+      view.showMarks(await PatchMarks.load(patch, cwd, source?.interdiff))
+    } catch (err) {
+      view.message = `The viewed marks couldn't be read: ${(err as Error).message}`
+    }
+    mark('marks')
+    redraw!()
+    if (!source) return
+    follow = new (await import('./follow.ts')).Follow(
+      app,
+      source,
+      cwd,
+      opts.tabSize,
+      patch.text,
+    )
+    if (source.toWorkingCopy && opts.poll) follow.poll(POLL_MS)
+  })()
   void highlightAll(patch, () => {
     mark('highlighted')
     redraw()

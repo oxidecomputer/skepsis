@@ -10,7 +10,7 @@
 // verify terminal output, clean exit, and terminal restoration. Skipped by `npm test` because they
 // test the build and need a pty, which sandboxes and some CI runners lack. `npm run test:pty` runs
 // them after `npm run build`, skipping them only where no pty opens.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import {
   cpSync,
   mkdtempSync,
@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { canPty, CLI, runPty, type Step } from './pty.ts'
+import { canPty, CLI, runPty, screenOf, type Step } from './pty.ts'
 
 const skip = !process.env['SKEPSIS_PTY_TESTS'] || !canPty()
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
@@ -38,6 +38,9 @@ const box = (r: { screen: string[] }) =>
 const big = at('fixtures/demo/demo.patch')
 const small = at('fixtures/basic.patch')
 const LEAVE = '\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l'
+/** Generates 40 lines so the resulting diff exceeds a single screen. */
+const lines = (word: string) =>
+  Array.from({ length: 40 }, (_, i) => `${word} ${i}\n`).join('')
 const status = (screen: string[]) => screen.findLast((l) => l.includes('skepsis ')) ?? ''
 
 // Each test waits through timed pty steps (several seconds per test).
@@ -116,6 +119,81 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
       { cwd: demo, env: { HOME: home } },
     )
     expect(status(again.screen)).toMatch(/1\/\d+ hunks viewed/)
+  })
+
+  it("says r can't run again a diff from a command it can't tell", async () => {
+    const r = await runPty(
+      big,
+      [
+        ['sleep', 0.5],
+        ['write', 'r'],
+        ['sleep', 0.3],
+        ['write', 'Q'],
+        ['wait', 3],
+      ],
+      { cwd: demo },
+    )
+    expect(r.raw).toContain("r can't run the diff again")
+  })
+
+  it("as jj's pager, runs jj's diff again with r, and shows a change on disk at r", async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'skepsis-tui-jj-'))
+    const env = { JJ_CONFIG: join(repo, '..', `${repo.split('/').at(-1)}.toml`) }
+    writeFileSync(env.JJ_CONFIG, '[user]\nname = "Test"\nemail = "test@example.com"\n')
+    const jj = (...args: string[]) =>
+      execFileSync('jj', args, { cwd: repo, env: { ...process.env, ...env } })
+    jj('git', 'init', '--quiet')
+    writeFileSync(join(repo, 'f.txt'), lines('old'))
+    jj('new', '--quiet')
+    writeFileSync(join(repo, 'f.txt'), lines('new'))
+    // Modify the file on disk while the pager is open.
+    spawn('sh', ['-c', `sleep 2 && printf 'added\\n' >> ${join(repo, 'f.txt')}`], {
+      detached: true,
+      stdio: 'ignore',
+    }).unref()
+    const pager = JSON.stringify(['node', CLI, '--tui'])
+    const r = await runPty(
+      '/dev/null',
+      [
+        ['sleep', 1],
+        ['write', 'r'],
+        ['sleep', 0.3],
+        ['write', 'G'],
+        ['sleep', 2.5],
+        ['write', 'r'],
+        ['sleep', 0.5],
+        ['write', 'Q'],
+        ['wait', 3],
+      ],
+      {
+        cwd: repo,
+        env: { ...env, SKEPSIS_POLL_MS: '300' },
+        command: [
+          'jj',
+          '--config',
+          `ui.pager=${pager}`,
+          '--config',
+          'ui.paginate="auto"',
+          'diff',
+          '--git',
+        ],
+      },
+    )
+    expect(r.raw).toContain("The diff hasn't changed")
+    // Capture the frame showing the change notice before refreshing.
+    const notice = r.raw.indexOf('The diff changed on disk')
+    expect(notice).toBeGreaterThan(0)
+    const before = await screenOf(
+      r.raw.slice(0, r.raw.indexOf('\x1b[?2026l', notice)),
+      30,
+      100,
+    )
+    expect(before.some((l) => l.includes('r refresh'))).toBeTruthy()
+    expect(before.some((l) => l.includes('added'))).toBeFalsy()
+    // After pressing `r`, the updated diff is shown and the notice clears.
+    expect(r.screen.some((l) => l.includes('added'))).toBeTruthy()
+    expect(r.screen.some((l) => l.includes('changed on disk'))).toBeFalsy()
+    expect(status(r.screen)).toContain('f.txt')
   })
 
   it('a bracketed paste goes into the comment box as text, and enter sends it', async () => {

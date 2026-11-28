@@ -1,0 +1,28 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a change on disk shows a notice that stays, and r shows the new diff in place 1`] = `
+"▌f.txt                                                                         ┃
+ @@ -1,6 +1,6 @@                                                               ┃
+     1     1  line 1                                                           ┃
+     2     2  line 2                                                           ┃
+     3       -line 3                                                           ┃
+           3 +three                                                            ┃
+     4     4  line 4                                                           ┃
+     5     5  line 5                                                           ┃
+     6     6  line 6                                                           ┃
+ @@ -22,7 +22,7 @@ line 21                                                     ┃
+    22    22  line 22                                                          ┃
+    23    23  line 23                                                          ┃
+    24    24  line 24                                                          ┃
+    25       -line 25                                                          ┃
+          25 +twenty-five                                                      ┃
+    26    26  line 26                                                          ┃
+    27    27  line 27                                                          ┃
+    28    28  line 28                                                          ┃
+                                                                               ┃
+ g.txt                       ╭───────────────────────────────────────────────╮ ┃
+ @@ -1,5 +1,5 @@             │ The diff changed on disk · 1 file · r refresh │ │
+     1     1  line 1         │ g.txt                                         │ │
+     2       -line 2         ╰───────────────────────────────────────────────╯ │
+ skepsis 1/27  ·  f.txt  ·  0/3 hunks viewed"
+`;

@@ -61,6 +61,10 @@ export interface Run {
   sent: object[]
   copied: string[]
   opened: string[]
+  /** Count of asynchronous redraws requested outside input handling. */
+  redraws: number
+  /** Optional test handler invoked when `r` is pressed. */
+  refresh?: () => Promise<string | undefined>
   type(keys: string): Promise<void>
   screen(): string
 }
@@ -82,6 +86,7 @@ export async function open(
     sent: [],
     copied: [],
     opened: [],
+    redraws: 0,
     app: undefined as unknown as App,
     async type(s: string) {
       const parser = new InputParser()
@@ -106,7 +111,8 @@ export async function open(
         run.sent.push(p)
         return typeof opts.send === 'function' ? opts.send(p) : undefined
       },
-      redraw: () => {},
+      redraw: () => void run.redraws++,
+      refresh: async () => run.refresh?.(),
     },
     !!opts.send,
   )

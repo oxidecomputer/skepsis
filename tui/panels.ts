@@ -200,6 +200,7 @@ export const keyHelp: [string, string][] = [
   ['b, ctrl-p', 'files panel, go to a file by name'],
   ['/, n N, esc', 'search, next or previous match, end it'],
   ['c', 'comment (needs --send)'],
+  ['r', 'run the diff again and show it'],
   ['x then j k, drag', 'select lines; a drag over text copies it'],
   ['y', "copy the selected lines, or the cursor's"],
   ['m', "preview the cursor's Markdown or image file"],

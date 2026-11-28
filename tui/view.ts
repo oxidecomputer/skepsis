@@ -42,6 +42,7 @@ export type Outcome =
   | 'copy'
   | 'view-hunk'
   | 'view-file'
+  | 'refresh'
   // oxlint-disable-next-line typescript/no-invalid-void-type -- key handlers return void methods' results
   | void
 
@@ -172,8 +173,14 @@ export class View {
   #placeOf(): Spot {
     const s = this.screen
     const row = this.cursorRow
+    const t = this.editor?.target
+    // When a comment box is open, anchor on its target line.
+    const ref = t
+      ? { file: t.file, side: t.side, line: t.end_line ?? t.line }
+      : this.#ref(s.cursor)
     return {
-      ref: this.#ref(s.cursor),
+      ref,
+      text: ref && lineOn(row, ref.side)?.text,
       kind: row.kind,
       file: row.file,
       patch: this.patch,
@@ -458,6 +465,8 @@ export class View {
         return 'help'
       case 'y':
         return 'copy'
+      case 'r':
+        return 'refresh'
       case 'v':
       case 'V':
         if (!this.marks) this.message = 'The viewed marks are still loading'
