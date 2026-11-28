@@ -45,9 +45,9 @@ Node built-ins, other `core/` modules, and `shared/types.ts`, so importing it
 loads no packages. An oxlint override enforces this. `server/` is the Hono API
 (`app.ts` builds it, `main.ts` serves it for the CLI). `cli.ts` imports
 `server/` only where it starts the server, which oxlint enforces, so `--help`
-and argument errors don't load it. `server/comment.ts` and `commentSyntax.ts`
-aren't HTTP code, but they stay out of `core/` because they load
-linguist-languages and Lezer.
+and argument errors don't load it. `core/comment.ts` and `core/commentSyntax.ts`
+are the one exception to `core/`'s zero-package rule: they load
+linguist-languages and Lezer for working-copy comment insertion.
 `src/` is the frontend (`App.tsx` is all of it, plus `styles.css`).
 `shared/` holds types and constants that the rest import. `shared/types.ts`
 has no run-time imports, so importing a type or constant from it loads
@@ -58,7 +58,7 @@ subject as `*.test.ts`, with shared helpers in `testUtil.ts` at the root.
 ## Things that aren't obvious from the code
 
 - Review comments are inserted as real `<review>` lines into working-copy
-  files on disk (`server/comment.ts`) — that's how they show up in the diff at
+  files on disk (`core/comment.ts`) — that's how they show up in the diff at
   all. They only work when the diff ends at the working copy (`-f` without
   `-t`), and testing comment submit against a real repo writes those lines
   into that repo's files.

@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiffArgs } from '../shared/types.ts'
 import { getFileContents } from '../core/fileContents.ts'
-import { insertComment } from './comment.ts'
+import { insertComment } from '../core/comment.ts'
 import { exec, isolateVcsConfig } from '../testUtil.ts'
 
 const home = await isolateVcsConfig()

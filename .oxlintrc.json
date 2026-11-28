@@ -58,7 +58,7 @@
       // exits never load Hono, zod, or any other package. `./*` doesn't match
       // across `/`, so core/ has no subdirectories.
       "files": ["core/*.ts"],
-      "excludeFiles": ["core/*.test.ts"],
+      "excludeFiles": ["core/*.test.ts", "core/comment.ts", "core/commentSyntax.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -67,6 +67,33 @@
               {
                 "group": ["*", "!node:*", "!node:*/*", "!./*", "!../shared/types.ts"],
                 "message": "core/ may import only node: built-ins, core/, and shared/types.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Working-copy comment insertion is shared between the server and the
+      // TUI, and needs linguist-languages and Lezer. The TUI imports it lazily
+      // when the comment box opens so it does not affect startup time.
+      "files": ["core/comment.ts", "core/commentSyntax.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "*",
+                  "!node:*",
+                  "!node:*/*",
+                  "!./*",
+                  "!../shared/reviewComments.ts",
+                  "!linguist-languages",
+                  "!@lezer/javascript"
+                ],
+                "message": "core/comment* may import only node: built-ins, core/, shared/reviewComments.ts, linguist-languages, and @lezer/javascript."
               }
             ]
           }
