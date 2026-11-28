@@ -13,14 +13,14 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SendRequest } from '../shared/schemas.ts'
 import type { DiffArgs, ErrorResponse } from '../shared/types.ts'
 import { TOKEN_HEADER } from '../shared/types.ts'
-import { isolateVcsConfig } from './testUtil.ts'
-import { buildPayload, callSend, renderPrompt, runSend } from './send.ts'
-import type { SendPayload } from './send.ts'
-import type * as DiffModule from './diff.ts'
+import { isolateVcsConfig } from '../testUtil.ts'
+import { buildPayload, callSend, renderPrompt, runSend } from '../core/send.ts'
+import type { SendPayload } from '../core/send.ts'
+import type * as DiffModule from '../core/diff.ts'
 
 // getDiff is mocked so the routes don't need a repo.
 const getDiff = vi.hoisted(() => vi.fn())
-vi.mock('./diff.ts', async (importOriginal) => ({
+vi.mock('../core/diff.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof DiffModule>()),
   getDiff,
 }))

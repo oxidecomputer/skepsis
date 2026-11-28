@@ -12,12 +12,12 @@ import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiffArgs, DiffHashResponse, ErrorResponse } from '../shared/types.ts'
 import { TOKEN_HEADER } from '../shared/types.ts'
-import { isolateVcsConfig } from './testUtil.ts'
-import type * as DiffModule from './diff.ts'
+import { isolateVcsConfig } from '../testUtil.ts'
+import type * as DiffModule from '../core/diff.ts'
 
 // getDiff is mocked so a test can hold a diff open and count how many run.
 const getDiff = vi.hoisted(() => vi.fn())
-vi.mock('./diff.ts', async (importOriginal) => ({
+vi.mock('../core/diff.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof DiffModule>()),
   getDiff,
 }))
@@ -25,7 +25,7 @@ vi.mock('./diff.ts', async (importOriginal) => ({
 // See main.test.ts: HOME must be isolated before main.ts loads.
 const home = await isolateVcsConfig()
 const { startServer } = await import('./main.ts')
-const { patchHash } = await import('./diff.ts')
+const { patchHash } = await import('../core/diff.ts')
 
 afterAll(async () => {
   await rm(home, { recursive: true, force: true })

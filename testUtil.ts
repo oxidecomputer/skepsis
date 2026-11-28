@@ -14,7 +14,7 @@ import { promisify } from 'node:util'
 
 export const exec = promisify(execFile)
 
-const CLI = join(import.meta.dirname, '..', 'cli.ts')
+const CLI = join(import.meta.dirname, 'cli.ts')
 
 /** Spawn `node script ...args` in `dir`, wait until its stdout so far matches
  *  `ready`, and resolve with the match's first capture group and a getter for

@@ -51,5 +51,28 @@
     "react/memo-dependencies": "off",
     "react/exhaustive-effect-dependencies": "off"
   },
+  "overrides": [
+    {
+      // For the TUI's startup time: core/ imports only Node built-ins, other
+      // core/ modules, and shared/types.ts, so the TUI and the CLI's early
+      // exits never load Hono, zod, or any other package. `./*` doesn't match
+      // across `/`, so core/ has no subdirectories.
+      "files": ["core/*.ts"],
+      "excludeFiles": ["core/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!node:*", "!node:*/*", "!./*", "!../shared/types.ts"],
+                "message": "core/ may import only node: built-ins, core/, and shared/types.ts."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
   "ignorePatterns": ["dist/", "node_modules/"]
 }

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildDiffSource, detectVcs } from './diffSource.ts'
-import { isolateVcsConfig, requireJj, run } from './testUtil.ts'
+import { isolateVcsConfig, requireJj, run } from '../testUtil.ts'
 
 const home = await isolateVcsConfig()
 let tmp: string

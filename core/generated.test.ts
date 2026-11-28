@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { getGeneratedFiles } from './generated.ts'
-import { isolateVcsConfig, run } from './testUtil.ts'
+import { isolateVcsConfig, run } from '../testUtil.ts'
 
 const home = await isolateVcsConfig()
 const dirs: string[] = []

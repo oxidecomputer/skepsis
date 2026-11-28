@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
 import { startServer } from './server/main.ts'
 import { LOOPBACK } from './server/gate.ts'
-import { buildDiffSource, detectVcs } from './server/diffSource.ts'
+import { buildDiffSource, detectVcs } from './core/diffSource.ts'
 import { DEFAULT_TAB_SIZE } from './shared/types.ts'
 import type { DiffArgs } from './shared/types.ts'
 

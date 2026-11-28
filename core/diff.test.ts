@@ -13,7 +13,7 @@ import { parsePatchFiles } from '@pierre/diffs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiffArgs } from '../shared/types.ts'
 import { diffCommand, extractFileHashes, normalizeJjRenames } from './diff.ts'
-import { isolateVcsConfig, requireJj, run } from './testUtil.ts'
+import { isolateVcsConfig, requireJj, run } from '../testUtil.ts'
 
 const base = { toWorkingCopy: true, files: [], endpoints: null }
 

@@ -14,9 +14,9 @@
 import { realpathSync } from 'node:fs'
 import { buildApp } from './server/app.ts'
 import type { App } from './server/app.ts'
-import { buildDiffSource, detectVcs, repoRoot } from './server/diffSource.ts'
-import { callSend } from './server/send.ts'
-import type { SendFunction, SendPayload } from './server/send.ts'
+import { buildDiffSource, detectVcs, repoRoot } from './core/diffSource.ts'
+import { callSend } from './core/send.ts'
+import type { SendFunction, SendPayload } from './core/send.ts'
 
 export type { App, SendFunction, SendPayload }
 

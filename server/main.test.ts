@@ -18,7 +18,7 @@ import type {
   FileContentsResponse,
 } from '../shared/types.ts'
 import { TOKEN_HEADER } from '../shared/types.ts'
-import { exec, isolateVcsConfig, requireJj } from './testUtil.ts'
+import { exec, isolateVcsConfig, requireJj } from '../testUtil.ts'
 
 // HOME is also where viewed state is stored, and it's read at module load —
 // so isolation must run before main.ts is imported, hence the dynamic import.
