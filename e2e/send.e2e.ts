@@ -71,6 +71,8 @@ test.describe('with --send', () => {
       side: 'additions',
       lines: [1, 1],
       code: [{ lines: [1, 3], text: 'const one = 1\nconst two = 22\nconst three = 3' }],
+      // A context line: nothing changed in it.
+      changes: null,
       text: 'looks wrong',
     })
     expect(payload!['blob']).toMatch(/^[0-9a-f]{7,}$/)
@@ -162,6 +164,16 @@ test.describe('with --send', () => {
       { lines: [1, 3], text: 'const one = 1\nconst two = 2\nconst three = 3' },
     ])
     expect(payload!['prompt']).toMatch(/line 2 \(old side of/)
+    // The line it became, as a unified diff.
+    const change = {
+      deletions: [2, 2],
+      additions: [2, 2],
+      diff: '-const two = 2\n+const two = 22',
+    }
+    expect(payload!['changes']).toEqual([change])
+    expect(payload!['prompt']).toContain(
+      'Old line 2 became new line 2:\n\n```diff\n-const two = 2\n+const two = 22\n```\n\nwhy change this?',
+    )
   })
 })
 

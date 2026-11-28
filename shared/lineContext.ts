@@ -6,18 +6,24 @@
  * Copyright Oxide Computer Company
  */
 
-import type { FileDiffMetadata } from '@pierre/diffs'
-import type { CodeRun } from './types.ts'
+import type { ChangeContent, FileDiffMetadata } from '@pierre/diffs'
+import type { CodeRun, LineChange } from './types.ts'
 
 const stripNewline = (line: string | undefined) => (line ?? '').replace(/\r?\n$/, '')
 
-/** The parts of a parsed file diff that lineContext reads, so that a caller
- *  with its own parse of the patch needn't build a whole FileDiffMetadata */
+/** A run of removed and added lines in a hunk */
+export type Change = Pick<
+  ChangeContent,
+  'type' | 'additions' | 'deletions' | 'additionLineIndex' | 'deletionLineIndex'
+>
+
+/** Subset of FileDiffMetadata that lineContext and lineChanges read, so callers
+ *  with their own patch parser do not need to build a full FileDiffMetadata. */
 export type LineSource = Pick<
   FileDiffMetadata,
   'additionLines' | 'deletionLines' | 'isPartial'
 > & {
-  hunks: Pick<
+  hunks: (Pick<
     FileDiffMetadata['hunks'][number],
     | 'additionStart'
     | 'additionCount'
@@ -25,7 +31,10 @@ export type LineSource = Pick<
     | 'deletionStart'
     | 'deletionCount'
     | 'deletionLineIndex'
-  >[]
+  > & {
+    /** Hunk changes and context entries (lineChanges skips context). */
+    hunkContent: ({ type: 'context' } | Change)[]
+  })[]
 }
 
 /** The lines a sent comment covers, with a little context, and the excerpt's
@@ -70,4 +79,65 @@ export function lineContext(
     lines: [run[0]![0], run.at(-1)![0]],
     text: run.map(([, l]) => l).join('\n'),
   }))
+}
+
+/** Returns a side's [first, last] line numbers, or null when empty or unnumbered (line 0). */
+const range = (s: { at: number; count: number }): [number, number] | null =>
+  s.count && s.at ? [s.at, s.at + s.count - 1] : null
+
+/** Maximum lines per side included in a change's diff excerpt. */
+const CHANGE_LINES = 12
+
+/** Returns every change overlapping `first`..`last` on `side`, with old/new
+ *  line ranges and a unified diff excerpt. When a side exceeds CHANGE_LINES,
+ *  keeps CHANGE_LINES of each side starting two lines before `first` and marks
+ *  omissions with `…`. Returns null if the range covers only context lines. */
+export function lineChanges(
+  fileDiff: LineSource,
+  side: 'additions' | 'deletions',
+  first: number,
+  last: number,
+): LineChange[] | null {
+  const out: LineChange[] = []
+  for (const h of fileDiff.hunks)
+    for (const c of h.hunkContent) {
+      if (c.type !== 'change') continue
+      // First line number, line count, and array offset for each side.
+      const sides = {
+        deletions: {
+          // 0 when the old side starts at line 0, such as unnumbered removals in a merge's combined
+          // diff.
+          at:
+            h.deletionStart && h.deletionStart + c.deletionLineIndex - h.deletionLineIndex,
+          count: c.deletions,
+          index: c.deletionLineIndex,
+          lines: fileDiff.deletionLines,
+          mark: '-',
+        },
+        additions: {
+          at: h.additionStart + c.additionLineIndex - h.additionLineIndex,
+          count: c.additions,
+          index: c.additionLineIndex,
+          lines: fileDiff.additionLines,
+          mark: '+',
+        },
+      }
+      const own = sides[side]
+      if (first > own.at + own.count - 1 || last < own.at || !own.count) continue
+      const from = Math.max(0, first - own.at - 2)
+      const excerpt = (s: typeof own) => {
+        const start = Math.min(from, Math.max(0, s.count - CHANGE_LINES))
+        const end = Math.min(s.count, start + CHANGE_LINES)
+        const rows = s.lines
+          .slice(s.index + start, s.index + end)
+          .map((l) => s.mark + stripNewline(l))
+        return [...(start > 0 ? ['…'] : []), ...rows, ...(end < s.count ? ['…'] : [])]
+      }
+      out.push({
+        deletions: range(sides.deletions),
+        additions: range(sides.additions),
+        diff: [...excerpt(sides.deletions), ...excerpt(sides.additions)].join('\n'),
+      })
+    }
+  return out.length ? out : null
 }

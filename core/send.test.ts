@@ -35,6 +35,7 @@ const comment: SendInput = {
   lines: [42, 45],
   columns: null,
   code: [{ lines: [41, 46], text: 'const a = 1\nconst b = 2' }],
+  changes: null,
   blob: 'abc123',
   text: 'why two?',
 }
@@ -104,6 +105,38 @@ describe('renderPrompt', () => {
     expect(p.prompt).toContain('```\naa\nb⟦b\ncc\n```\n\n```\ndd\nee⟧\nff\n```')
   })
 
+  it('shows the changes the lines commented on are in as unified diffs', () => {
+    const p = payload({
+      lines: [2, 9],
+      code: [{ lines: [1, 10], text: 'a' }],
+      changes: [
+        { deletions: [2, 2], additions: [2, 3], diff: '-old\n+new\n+newer' },
+        { deletions: null, additions: [9, 9], diff: '+added' },
+      ],
+    })
+    expect(p.prompt).toBe(
+      'Review comment on src/a.ts, lines 2–9 (new side of `jj diff -r @-`), in lines 1–10:\n\n' +
+        '```\na\n```\n\n' +
+        'Old line 2 became new lines 2–3:\n\n```diff\n-old\n+new\n+newer\n```\n\n' +
+        'New line 9 was added.\n\nwhy two?',
+    )
+    expect(
+      payload({ changes: [{ deletions: [4, 5], additions: null, diff: '-a\n-b' }] }).prompt,
+    ).toContain('Old lines 4–5 were removed:\n\n```diff\n-a\n-b\n```')
+    // On the deletions side, a pure removal is already in the excerpt, so the diff block is omitted.
+    expect(
+      payload({
+        side: 'deletions',
+        changes: [{ deletions: [4, 5], additions: null, diff: '-a\n-b' }],
+      }).prompt,
+    ).toContain('Old lines 4–5 were removed.\n\nwhy two?')
+    // Removed lines with no numbers, as a merge's combined diff has.
+    expect(
+      payload({ changes: [{ deletions: null, additions: [3, 3], diff: '-a\n-b\n+c' }] })
+        .prompt,
+    ).toContain('Removed lines became new line 3:\n\n```diff\n-a\n-b\n+c\n```')
+  })
+
   it('handles a comment with no anchor', () => {
     const p = payload({ file: null, side: null, lines: null, code: null })
     expect(p.prompt).toBe('Review comment on `jj diff -r @-`:\n\nwhy two?')
@@ -127,6 +160,7 @@ describe('buildPayload', () => {
       lines: [42, 45],
       columns: null,
       code: [{ lines: [41, 46], text: 'const a = 1\nconst b = 2' }],
+      changes: null,
       blob: 'abc123',
       text: 'why two?',
     })

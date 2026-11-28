@@ -47,7 +47,7 @@ import type {
 } from '@pierre/diffs'
 import { THEME_MODES, TOKEN_HEADER } from '../shared/types.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
-import { lineContext } from '../shared/lineContext.ts'
+import { lineChanges, lineContext } from '../shared/lineContext.ts'
 import type { CommentRequest } from '../shared/schemas.ts'
 import type {
   DiffHashResponse,
@@ -2479,6 +2479,7 @@ function DiffView() {
                     columns,
                     quote: columns && selected ? selected.quote : null,
                     code: fileDiff && lineContext(fileDiff, side, first, line),
+                    changes: fileDiff && lineChanges(fileDiff, side, first, line),
                     blob: fileDiff && sideBlob(fileDiff, side),
                     text,
                   })
