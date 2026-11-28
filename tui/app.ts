@@ -148,6 +148,8 @@ export class App {
   notice?: string[]
   #selection?: TextSelection
   #last?: Grid
+  /** Working directory inside the repository the patch belongs to. */
+  readonly cwd: string
 
   constructor(
     patch: Patch,
@@ -155,9 +157,9 @@ export class App {
     height: number,
     effects: Effects,
     canSend: boolean,
-    /** Working directory inside the repository the patch belongs to. */
-    readonly cwd = process.cwd(),
+    cwd = process.cwd(),
   ) {
+    this.cwd = cwd
     this.width = width
     this.height = height
     this.effects = effects
