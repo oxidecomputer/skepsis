@@ -78,9 +78,8 @@ export interface LineChange {
   diff: string
 }
 
-/** A comment for the --send command, as the page makes it: where it is and
- *  what it says. The payload the command gets (core/send.ts) adds the diff it
- *  is on. */
+/** Comment input produced by the web UI or the TUI for --send. core/send.ts
+ *  adds the diff metadata when building the full payload. */
 export interface SendInput {
   file: string | null
   side: 'additions' | 'deletions' | null

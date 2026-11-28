@@ -1,0 +1,674 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, you can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright Oxide Computer Company
+ */
+
+import { expect, it } from 'vitest'
+import { drawEditor } from './draw.ts'
+import { Grid } from './grid.ts'
+import { fixture, open, shown } from './harness.ts'
+import { Images, picture } from './images.ts'
+import { InputParser } from './input.ts'
+import { layout } from './markdown.ts'
+import { sanitizeTerminalOutput } from './pager.ts'
+import { screenOf } from './pty.ts'
+import { Screen } from './screen.ts'
+import { frameBytes } from './term.ts'
+import { TextArea } from './textarea.ts'
+import { colors } from './theme.ts'
+
+const basic = fixture('basic.patch')
+const unicode = fixture('unicode.patch')
+const markdown = fixture('markdown.patch')
+const links = fixture('links.patch')
+
+it('opens on the first file', async () => {
+  expect(await shown(basic, '')).toMatchSnapshot()
+})
+
+it('j and k move by row, skipping blank rows', async () => {
+  expect(await shown(basic, 'jjjjjjjjjjjk')).toMatchSnapshot()
+})
+
+it('G goes to the bottom and gg to the top', async () => {
+  const run = await open(basic, { height: 8 })
+  await run.type('G')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('gg')
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('scrolls by half a page and by wheel', async () => {
+  const run = await open(basic, { height: 8 })
+  await run.type('d')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('<wheel-down 5 3>')
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('tab folds the hunk, e the file, and E every file', async () => {
+  expect(await shown(basic, 'jj<tab>')).toMatchSnapshot()
+  expect(await shown(basic, 'jje')).toMatchSnapshot()
+  expect(await shown(basic, 'E')).toMatchSnapshot()
+})
+
+it('searches as typed, and n goes to the next match', async () => {
+  const run = await open(basic)
+  await run.type('/thi')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('<enter>n')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('<esc>')
+  expect(run.screen().split('\n').at(-1)).toMatchSnapshot()
+})
+
+it('n and p go by file outside a search, and n and N by match in one', async () => {
+  const run = await open(basic)
+  const v = run.app.view
+  await run.type('n')
+  expect(v.file).toBe(1)
+  await run.type('N')
+  expect(v.file).toBe(1)
+  await run.type('p')
+  expect(v.file).toBe(0)
+  await run.type('/thi<enter>')
+  const first = v.screen.cursor
+  await run.type('n')
+  expect(v.screen.cursor).not.toBe(first)
+  await run.type('p')
+  expect(v.file).toBe(2)
+  await run.type('N')
+  expect(v.screen.cursor).toBe(first)
+  await run.type('<esc>p')
+  expect(v.file).toBe(0)
+})
+
+it('a search shows its query, count, and keys at the left of the status row', async () => {
+  const run = await open(basic)
+  await run.type('/thi<enter>')
+  const status = () => run.screen().split('\n').at(-1)
+  expect(status()).toBe(
+    ' skepsis 10/22  ·  /thi  1 of 2 · n N next, previous · esc end  ·  src/lib.rs:12',
+  )
+  // Transient messages truncate the file path and then themselves, preserving the search bar.
+  await run.type('c')
+  expect(status()).toBe(
+    ' skepsis 10/22  ·  /thi  1 of 2 · n N next, previous · esc end  No send command',
+  )
+  await run.type('/zzz<enter>')
+  expect(status()).toMatch(/^ skepsis 10\/22 {2}· {2}\/zzz {2}no matches · n N/)
+})
+
+it('wide characters, emoji, and tabs wrap by display width', async () => {
+  const run = await open(unicode, { width: 40, height: 14 })
+  await run.type('')
+  expect(run.screen()).toMatchSnapshot()
+  run.app.resize(60, 10)
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('emphasis and search matches style a grapheme whole, never part of one', async () => {
+  const patch = [
+    'diff --git a/g.txt b/g.txt',
+    '--- a/g.txt',
+    '+++ b/g.txt',
+    '@@ -1,2 +1,2 @@',
+    '-zwj: 👩\u200d💻 end',
+    '-family: 👨\u200d👩\u200d👧\u200d👦 end',
+    '+zwj: 🧑🏽\u200d🚀 end',
+    '+family: 👨\u200d👩\u200d👦 end',
+    '',
+  ].join('\n')
+  const run = await open(patch, { width: 60, height: 10 })
+  await run.type('/💻')
+  const grid = run.app.draw()
+  const row = (text: string) => grid.lines().findIndex((l) => l.includes(text))
+  const bgOf = (y: number, g: string) =>
+    grid.bg[y * grid.width + grid.ch.slice(y * grid.width, (y + 1) * grid.width).indexOf(g)]
+  for (const g of [
+    '👩\u200d💻',
+    '👨\u200d👩\u200d👧\u200d👦',
+    '🧑🏽\u200d🚀',
+    '👨\u200d👩\u200d👦',
+  ])
+    expect(row(g), grid.lines().join('\n')).toBeGreaterThanOrEqual(0)
+  // Searching for part of an emoji matches the whole grapheme. Word emphasis within one covers the
+  // whole emoji.
+  expect(bgOf(row('zwj: 👩'), '👩\u200d💻')).toBe(colors.matchBg)
+  expect(bgOf(row('family: 👨\u200d👩\u200d👧'), '👨\u200d👩\u200d👧\u200d👦')).toBe(
+    colors.delEmph,
+  )
+})
+
+it('a row the terminal measures wider than its cells stays on its row', async () => {
+  // xterm.js splits ZWJ sequences into multiple cells, causing the rendered row to overflow.
+  const patch = ['diff --git a/g.txt b/g.txt', '--- a/g.txt', '+++ b/g.txt', '@@ -1 +1 @@']
+  const run = await open([...patch, '-a 👩\u200d💻 b', '+a 👩 b', ''].join('\n'), {
+    height: 6,
+  })
+  const grid = run.app.draw()
+  const screen = await screenOf(frameBytes(undefined, grid), grid.height, grid.width)
+  expect(screen.slice(-2).map((l) => l.trimEnd())).toStrictEqual(grid.lines().slice(-2))
+})
+
+it('side by side pairs removed and added lines', async () => {
+  expect(await shown(basic, 's', { width: 90 })).toMatchSnapshot()
+  expect(await shown(unicode, 's', { width: 70 })).toMatchSnapshot()
+})
+
+it('the comment box wraps, adds lines, undoes, and sends JSON', async () => {
+  const run = await open(basic, { send: true, height: 14 })
+  await run.type('JJjxjc')
+  await run.type('a comment long enough to wrap onto a second row of the box<alt-enter>two')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type(' more<ctrl-z>')
+  await run.type('<paste pasted>')
+  await run.type('<enter>')
+  expect(run.sent).toStrictEqual([
+    {
+      file: 'src/lib.rs',
+      side: 'additions',
+      lines: [10, 11],
+      columns: null,
+      code: [{ lines: [10, 12], text: 'fn eleven() {}\nfn twelve() {}\nfn thirteen() {}' }],
+      changes: [{ deletions: null, additions: [11, 11], diff: '+fn twelve() {}' }],
+      blob: '2222222',
+      text: 'a comment long enough to wrap onto a second row of the box\ntwo pasted',
+    },
+  ])
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('the comment box needs --send, and esc cancels it', async () => {
+  expect((await shown(basic, 'jc')).split('\n').at(-1)).toMatchSnapshot()
+  const run = await open(basic, { send: true })
+  await run.type('jjchello<esc>')
+  expect(run.sent).toStrictEqual([])
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('a failed send shows why in the comment box, which keeps the comment', async () => {
+  const run = await open(basic, { send: async () => 'boom', height: 14 })
+  await run.type('jjchello<enter>')
+  expect(run.app.view.editor?.area.value).toBe('hello')
+  expect(run.screen()).toMatchSnapshot()
+  const grid = run.app.draw()
+  const at = grid.lines().findIndex((l) => l.includes('│ boom'))
+  expect(grid.fg[at * grid.width + grid.lines()[at]!.indexOf('boom')]).toBe(colors.error)
+  // The next edit clears it, and enter sends again.
+  await run.type('!')
+  expect(run.screen()).not.toContain('boom')
+  await run.type('<enter>')
+  expect(run.sent.length).toBe(2)
+})
+
+it('draws a message at the right of the status row, and only an error in the error color', async () => {
+  const run = await open(basic, { send: true, height: 14 })
+  await run.type('jjchello<enter>')
+  /** Returns the foreground color of the first character of `text` on the status row. */
+  const fgOf = (text: string) => {
+    const grid = run.app.draw()
+    const y = grid.height - 1
+    return grid.fg[y * grid.width + grid.lines()[y]!.indexOf(text)]
+  }
+  expect(run.screen().split('\n').at(-1)).toMatch(
+    /src\/lib.rs:1 \(new\) +sent: src\/lib.rs:1$/,
+  )
+  expect([fgOf('skepsis'), fgOf('sent:')]).toStrictEqual([colors.statusFg, colors.fg])
+})
+
+it('cuts a long error at five lines, and gives the message of a send that throws', async () => {
+  const long = Array.from({ length: 8 }, (_, i) => `line ${i + 1} `.repeat(12)).join('\n')
+  const run = await open(basic, { send: async () => long, height: 20 })
+  await run.type('jjchello<enter>')
+  expect(run.app.view.editor!.error!.length).toBe(5)
+  expect(run.app.view.editor!.error!.at(-1)).toMatch(/ …$/)
+  expect(run.screen()).toMatchSnapshot()
+
+  const thrown = await open(basic, {
+    send: () => Promise.reject(new Error('no payload')),
+    height: 14,
+  })
+  await thrown.type('jjchello<enter>')
+  expect(thrown.app.view.editor!.error).toStrictEqual(['no payload'])
+})
+
+it('shows that a send is going, and ignores keys in the box until it ends', async () => {
+  let done: ((error?: string) => void) | undefined
+  const run = await open(basic, {
+    send: () => new Promise((resolve) => (done = resolve)),
+    height: 14,
+  })
+  await run.type('jjchello')
+  const enter = () => {
+    for (const e of new InputParser().feed('\r')) run.app.input(e)
+  }
+  enter()
+  expect(run.screen()).toContain('sending…')
+  enter()
+  for (const e of new InputParser().feed('x')) run.app.input(e)
+  expect(run.sent.length).toBe(1)
+  expect(run.app.view.editor!.area.value).toBe('hello')
+  done!('exited with 1')
+  await run.app.busy
+  expect(run.screen()).toContain('exited with 1')
+  expect(run.screen()).not.toContain('sending…')
+})
+
+it('the files panel moves the diff, by key and by click', async () => {
+  const run = await open(basic, { height: 12 })
+  await run.type('bj')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('<click 2 2>')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('<tab>j')
+  expect(run.screen().split('\n').at(-1)).toMatchSnapshot()
+})
+
+it('the files panel and the picker scroll by wheel, and the panel follows the diff', async () => {
+  const many = Array.from(
+    { length: 40 },
+    (_, i) =>
+      `diff --git a/f${i}.txt b/f${i}.txt\n--- a/f${i}.txt\n+++ b/f${i}.txt\n@@ -1 +1 @@\n-a\n+b\n`,
+  ).join('')
+  const run = await open(many, { width: 80, height: 12 })
+  const panel = () =>
+    run
+      .screen()
+      .split('\n')
+      .slice(0, -1)
+      .map((l) => /f\d+\.txt/.exec(l.slice(0, 20))?.[0])
+  await run.type('b')
+  expect(panel()[0]).toBe('f0.txt')
+  await run.type('<wheel-down 2 2>')
+  expect(panel()[0]).toBe('f3.txt')
+  // Jumping to the end scrolls the last file into view while keeping the panel filled.
+  await run.type('G')
+  expect(panel().at(-1)).toBe('f39.txt')
+  expect(panel().every(Boolean)).toBe(true)
+  // Reopened from a file in the middle, the panel shows that file. Reopened near the end, it shows
+  // a full list.
+  await run.type('bgg')
+  await run.type('n'.repeat(20))
+  await run.type('b')
+  expect(panel()).toContain('f20.txt')
+  await run.type('bG')
+  await run.type('b')
+  expect(panel().every(Boolean)).toBe(true)
+  await run.type('<ctrl-p>')
+  const list = run.app.rects.list!
+  const first = () => /f\d+\.txt/.exec(run.screen().split('\n')[list.y]!)?.[0]
+  expect(first()).toBe('f0.txt')
+  await run.type(`<wheel-down ${list.x + 2} ${list.y}>`)
+  expect(first()).toBe('f3.txt')
+})
+
+it('the files panel of a short diff opened from a later file shows every file', async () => {
+  const run = await open(basic, { height: 12 })
+  await run.type('nb')
+  expect(run.screen().split('\n').slice(0, 3).join('\n')).toMatch(/lib\.rs[^]*README\.md/)
+})
+
+it('the picker filters by fuzzy match and goes to the file', async () => {
+  const run = await open(basic, { height: 14 })
+  await run.type('<ctrl-p>')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('nt')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('<enter>')
+  expect(run.screen().split('\n').at(-1)).toMatchSnapshot()
+})
+
+it('a click in the picker goes to that file', async () => {
+  const run = await open(basic, { height: 14 })
+  await run.type('<ctrl-p>')
+  const lines = run.screen().split('\n')
+  const y = lines.findIndex((l) => l.includes('README.md'))
+  await run.type(`<click 20 ${y}>`)
+  expect(run.screen().split('\n').at(-1)!).toMatch(/README\.md/)
+})
+
+it('help lists the keys over the dimmed diff, and a key closes it', async () => {
+  const run = await open(basic, { height: 22 })
+  await run.type('?')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('j')
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('the Markdown preview lays out headings, lists, tables, and code', async () => {
+  const run = await open(markdown, { width: 100, height: 22 })
+  await run.type('m')
+  expect(run.screen()).toMatchSnapshot()
+  run.app.resize(100, 8)
+  await run.type('jj')
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('m shows an image file in the image view, a Markdown file in the preview, and says why for another', async () => {
+  const image = [
+    'diff --git a/docs/diagram.png b/docs/diagram.png',
+    'new file mode 100644',
+    'index 0000000..fffffff',
+    'Binary files /dev/null and b/docs/diagram.png differ',
+    '',
+  ].join('\n')
+  const run = await open(image + basic, { width: 100, height: 14 })
+  await run.type('m')
+  expect(run.app.image?.name).toBe('docs/diagram.png')
+  expect(run.screen()).toMatchSnapshot()
+  await run.type('j') // any key closes it
+  expect(run.app.image).toBeUndefined()
+  await run.type('nm')
+  expect(run.app.preview).toBeDefined()
+  expect(run.screen()).toContain('src/lib.rs is not a Markdown file.')
+  await run.type('<tab>n')
+  await run.app.busy
+  expect(run.app.preview!.text).not.toContain('is not a Markdown file')
+  await run.type('mm')
+  expect(run.app.preview).toBeUndefined()
+})
+
+it('a list item wrapped to three lines or more shows each of its lines once', () => {
+  const hooks = { code: () => undefined, link: (h: string) => h, image: () => 'img' }
+  const words = 'one two three four five six seven eight nine ten eleven twelve'
+  const lines = layout(`- ${words}`, 16, hooks).map((l) =>
+    l.runs.map((r) => r.text).join(''),
+  )
+  expect(lines.length).toBeGreaterThanOrEqual(3)
+  expect(
+    lines
+      .join(' ')
+      .replace(/[•\s]+/g, ' ')
+      .trim(),
+  ).toBe(words)
+})
+
+it('the image view keeps the labels of images narrower than them apart', async () => {
+  const image = [
+    'diff --git a/dot.png b/dot.png',
+    'index 1111111..2222222 100644',
+    'Binary files a/dot.png and b/dot.png differ',
+    '',
+  ].join('\n')
+  const run = await open(image, { width: 100, height: 14, graphics: true })
+  await run.type('m')
+  // A 1×1 PNG's header: the signature, then the IHDR chunk's length, type, width, and height.
+  const png = new Uint8Array(33)
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82])
+  png.set([0, 0, 0, 1, 0, 0, 0, 1], 16)
+  const dot = picture('dot.png', png)
+  run.app.image = {
+    name: 'dot.png',
+    sides: [
+      ['old', dot],
+      ['new', dot],
+    ],
+  }
+  expect(run.screen()).toMatch(/old {2}1×1 +new {2}1×1/)
+})
+
+it('a wrapped link is one link on every row', async () => {
+  const run = await open(links, { width: 90, height: 12 })
+  await run.type('m')
+  expect(run.screen()).toMatchSnapshot()
+  const grid = run.app.draw()
+  const r = run.app.rects.preview!
+  const rows = grid
+    .lines()
+    .map(
+      (l, y) =>
+        [...Array(grid.width).keys()].filter(
+          (x) => x >= r.x && grid.link[y * grid.width + x],
+        ).length,
+    )
+  expect(rows.filter((n) => n).length).toStrictEqual(2)
+  const y = rows.findLastIndex((n) => n)
+  await run.type(`<click ${r.x + 1} ${y}>`)
+  expect(run.opened).toStrictEqual(['https://example.com/jj/config#pager'])
+})
+
+it('text selection copies what was drawn, by display width', async () => {
+  const run = await open(unicode, { width: 60, height: 14 })
+  const lines = run.screen().split('\n')
+  const y = lines.findIndex((l) => l.includes('中文字符和'))
+  const x = lines[y]!.indexOf('中')
+  // Drag across the second through fourth wide characters (2 cells each).
+  await run.type(`<press ${x + 2} ${y}><drag ${x + 7} ${y}>`)
+  expect(run.screen()).toMatchSnapshot()
+  await run.type(`<release ${x + 7} ${y}>`)
+  expect(run.copied).toStrictEqual(['文字符'])
+})
+
+it('text selection over a wrapped line joins it without a newline', async () => {
+  const run = await open(unicode, { width: 40, height: 14 })
+  const lines = run.screen().split('\n')
+  const y = lines.findIndex((l) => l.includes('全角'))
+  await run.type(`<press 15 ${y}><drag 20 ${y + 1}><release 20 ${y + 1}>`)
+  expect(run.copied.length).toStrictEqual(1)
+  expect(run.copied[0]).not.toMatch(/\n/)
+})
+
+it('text selection in the preview', async () => {
+  const run = await open(markdown, { width: 100, height: 22 })
+  await run.type('m')
+  const r = run.app.rects.preview!
+  const lines = run.screen().split('\n')
+  const y = lines.findIndex((l) => l.slice(r.x).startsWith('Some'))
+  await run.type(`<press ${r.x} ${y}><drag ${r.x + 8} ${y}><release ${r.x + 8} ${y}>`)
+  expect(run.copied).toStrictEqual(['Some bold'])
+})
+
+it('a gutter drag selects lines, and y copies them', async () => {
+  const run = await open(basic, { height: 14 })
+  await run.type('<press 3 7><drag 3 8><release 3 8>')
+  expect(run.screen().split('\n').at(-1)!).toMatch(/2 lines selected/)
+  await run.type('y')
+  expect(run.copied).toStrictEqual(['fn eleven() {}\nfn twelve() {}'])
+})
+
+it('a wide terminal opens side by side, and s pins the other layout until pressed again', async () => {
+  const run = await open(basic, { width: 170, height: 12 })
+  const view = run.app.view
+  // App#draw propagates the new layout dimensions to View.
+  const resize = (width: number) => (run.app.resize(width, 12), run.app.draw())
+  expect([view.split, view.layout]).toStrictEqual([true, 'auto'])
+  resize(100)
+  expect([view.split, view.layout]).toStrictEqual([false, 'auto'])
+  resize(170)
+  await run.type('s')
+  expect([view.split, view.layout]).toStrictEqual([false, 'unified'])
+  resize(100)
+  resize(170)
+  expect(view.split).toBe(false)
+  await run.type('s')
+  expect([view.split, view.layout]).toStrictEqual([true, 'auto'])
+  resize(100)
+  expect(view.split).toBe(false)
+  await run.type('s')
+  expect([view.split, view.layout]).toStrictEqual([true, 'split'])
+})
+
+/** Builds a single-file git diff section with header, index line, and `body` hunks. */
+const file = (path: string, body: string, blobs = '1111111..2222222') =>
+  `diff --git a/${path} b/${path}\nindex ${blobs} 100644\n--- a/${path}\n+++ b/${path}\n${body}`
+
+// Multi-commit `git log -p` fixture with commit headers before each file.
+const log = [
+  'commit 1111\nAuthor: A <a@example.com>\n\n    First\n\n',
+  file('a.txt', '@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n', '1111111..2222222'),
+  'commit 2222\nAuthor: A <a@example.com>\n\n    Second\n\n',
+  file('a.txt', '@@ -1,3 +1,3 @@\n one\n-TWO\n+2\n three\n', '2222222..3333333'),
+].join('')
+
+it('K and k on a folded file with commit text before it move up', async () => {
+  const run = await open(log)
+  // Fail fast instead of hanging if Screen#prev loops: a screen of rows never takes this many
+  // steps.
+  const prev = Screen.prototype.prev
+  let steps = 0
+  Screen.prototype.prev = function (this: Screen, i: number) {
+    if (++steps > 100_000) throw new Error('Screen#prev loops')
+    return prev.call(this, i)
+  }
+  try {
+    await run.type('e')
+    expect(() => run.app.view.key('K')).not.toThrow()
+    await run.type('ne')
+    const at = run.app.view.screen.cursor
+    await run.type('k')
+    expect(run.app.view.screen.cursor).toBeLessThan(at)
+  } finally {
+    Screen.prototype.prev = prev
+  }
+})
+
+it('a scrollbar drag onto the status row scrolls to the end', async () => {
+  const run = await open(log, { height: 16 })
+  const x = run.app.view.textWidth
+  expect(run.screen()).not.toContain('+2')
+  // Line 15 is the status row: the diff is lines 0 to 14.
+  await run.type(`<press ${x} 0><drag ${x} 15>`)
+  expect(run.screen()).toContain('+2')
+})
+
+it('a terminal too narrow for text after the gutter shows each line on one row', async () => {
+  const run = await open(basic, { width: 15, height: 20 })
+  const v = run.app.view
+  expect(v.rows.every((r, i) => r.kind !== 'line' || v.screen.height(i) === 1)).toBe(true)
+})
+
+it('on a very short screen, the picker and the comment box keep their input on screen', async () => {
+  const run = await open(basic, { send: true, width: 40, height: 20 })
+  await run.type('<ctrl-p>rea')
+  run.app.resize(20, 6)
+  expect(run.screen()).toMatch(/│ rea/)
+  await run.type('<esc>jjchello comment text')
+  run.app.resize(10, 4)
+  const lines = run.screen().split('\n')
+  // The top border, the line with the cursor at the end of the text, and the bottom border.
+  expect(lines[0]).toMatch(/╭/)
+  expect(lines[1]).toMatch(/│ t/)
+  expect(lines[2]).toMatch(/╰/)
+})
+
+it('ctrl-c quits', async () => {
+  const run = await open(log)
+  await run.type('<ctrl-c>')
+  expect(run.app.quit).toBe('quit')
+})
+
+it('a Markdown table narrowed below a wide character lays out', () => {
+  const md = `| ${'a | '.repeat(10)}\n|${'---|'.repeat(10)}\n| ${'✅ | '.repeat(10)}\n`
+  const hooks = { code: () => undefined, link: (h: string) => h, image: () => 'img' }
+  expect(() => layout(md, 20, hooks)).not.toThrow()
+})
+
+it('a mode change, and an empty file added, show their mode lines', async () => {
+  const patch = [
+    'diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n',
+    'diff --git a/x.txt b/x.txt\nnew file mode 100644\nindex 0000000..e69de29\n',
+  ].join('')
+  const run = await open(patch, { height: 8 })
+  expect(run.screen()).toMatchSnapshot()
+})
+
+it('a wrapped line numbered 100000 or more is drawn whole, its gutter wider', async () => {
+  const long = `${'a'.repeat(125)}XYZWV`
+  const run = await open(
+    file('big.txt', `@@ -99999,2 +99999,2 @@\n line 99999\n-old\n+${long}\n`),
+    {
+      height: 20,
+    },
+  )
+  expect(run.screen().match(/a/g)).toHaveLength(125)
+  expect(run.screen()).toContain('100000 +')
+})
+
+it('the comment box moves, deletes, and draws an emoji with a variation selector whole', () => {
+  const area = new TextArea()
+  area.insert('a⚠')
+  // The variation selector arrives after the base emoji, as a terminal sends it, and joins it.
+  area.insert('\uFE0F')
+  // ⚠️ is two columns wide.
+  expect(area.cursorAt(40)).toStrictEqual([0, 3])
+  area.key('backspace', 40)
+  expect(area.value).toBe('a')
+})
+
+it("the comment box's cursor on a wide character keeps the character whole", () => {
+  const area = new TextArea()
+  area.insert('界a')
+  area.key('home', 40)
+  const grid = new Grid(40, 3)
+  drawEditor(grid, 0, 1, 40, 1, { area }, 3)
+  // Text starts at column 2: both cells of the wide character `界` get the cursor background.
+  expect([grid.ch[40 + 2], grid.ch[40 + 3]]).toStrictEqual(['界', ''])
+  expect(grid.bg[40 + 3]).toBe(colors.fg)
+})
+
+it('a Markdown link target with control characters is no link', () => {
+  const lines = layout('[x](https://e.com/\x1b\\\x1b]0;owned\x07)', 60, {
+    code: () => undefined,
+    link: (h: string) => h,
+    image: () => 'img',
+  })
+  expect(lines[0]!.runs[0]!.style.link).toBeUndefined()
+  const grid = new Grid(20, 1)
+  let x = 0
+  for (const r of lines[0]!.runs) x = grid.print(x, 0, r.text, r.style)
+  expect(frameBytes(undefined, grid)).not.toContain('owned')
+})
+
+it('two images with the same name and size in bytes are sent as two images', () => {
+  const images = new Images()
+  const a = { name: 'logo.png', data: new Uint8Array([1, 2, 3]) }
+  const b = { name: 'logo.png', data: new Uint8Array([4, 5, 6]) }
+  expect(images.place(a, 4, 2)).not.toBe(images.place(b, 4, 2))
+  expect(images.place({ ...a }, 4, 2)).toBe(images.place(a, 4, 2))
+})
+
+it('the file picker and the search prompt draw their cursor where it is in the text', async () => {
+  const run = await open(basic, { width: 80, height: 20 })
+  await run.type('<ctrl-p>ab<left>')
+  let grid = run.app.draw()
+  const y = run.app.rects.modal!.y + 1
+  // Cursor sits on `b`, rendered as an inverted block in the foreground color.
+  expect(grid.bg[y * grid.width + grid.text(y).indexOf('ab') + 1]).toBe(colors.fg)
+  await run.type('<esc>/ab<left>')
+  grid = run.app.draw()
+  const last = grid.height - 1
+  expect(grid.text(last)).not.toContain('▏')
+  expect(grid.bg[last * grid.width + grid.text(last).indexOf('/ab') + 2]).toBe(colors.fg)
+})
+
+it('handles bracketed paste terminators split at every byte boundary and large pastes', () => {
+  const end = '\x1b[201~'
+  for (let cut = 1; cut < end.length; cut++) {
+    const parser = new InputParser()
+    const first = parser.feed(`\x1b[200~hello${end.slice(0, cut)}`)
+    const second = parser.feed(`${end.slice(cut)}\x03`)
+    expect([...first, ...second]).toEqual([
+      { type: 'paste', text: 'hello' },
+      { type: 'key', name: 'ctrl-c' },
+    ])
+  }
+  const area = new TextArea()
+  const big = 'a'.repeat(150_000)
+  area.insert(big)
+  expect(area.value.length).toBe(150_000)
+})
+
+it('escapes non-SGR control sequences on non-patch passthrough while preserving SGR and whitespace', () => {
+  const colored = '\x1b[1;35mstatus\x1b[0m\tline 1\r\nline 2\n'
+  expect(sanitizeTerminalOutput(colored)).toBe(colored)
+  const osc52 = '\x1b]52;c;aGk=\x07\x1b[2J\x9b31m'
+  const out = sanitizeTerminalOutput(osc52)
+  expect(out).not.toContain('\x1b')
+  expect(out).not.toContain('\x07')
+  expect(out).not.toContain('\x9b')
+  expect(out).toContain('␛]52;c;aGk=\\x07␛[2J\\x9b31m')
+})

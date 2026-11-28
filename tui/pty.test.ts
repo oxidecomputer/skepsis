@@ -1,0 +1,318 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, you can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright Oxide Computer Company
+ */
+
+// End-to-end tests running the built pager (`node dist/cli.js --tui`) in a real pseudo-terminal to
+// verify terminal output, clean exit, and terminal restoration. Skipped by `npm test` because they
+// test the build and need a pty, which sandboxes and some CI runners lack. `npm run test:pty` runs
+// them after `npm run build`, skipping them only where no pty opens.
+import { execFileSync } from 'node:child_process'
+import {
+  cpSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { fileURLToPath } from 'node:url'
+import { canPty, CLI, runPty, type Step } from './pty.ts'
+
+const skip = !process.env['SKEPSIS_PTY_TESTS'] || !canPty()
+const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
+/** Temporary git repo copied from fixtures/demo so demo.patch paths resolve. */
+const demo = realpathSync(mkdtempSync(join(tmpdir(), 'skepsis-demo-')))
+cpSync(at('fixtures/demo/'), demo, { recursive: true })
+execFileSync('git', ['init', '-q', demo])
+/** Extracts the interior text lines of an open comment box from a screen capture. */
+const box = (r: { screen: string[] }) =>
+  r.screen.filter((l) => l.startsWith(' │')).map((l) => l.slice(3, 60).trimEnd())
+const big = at('fixtures/demo/demo.patch')
+const small = at('fixtures/basic.patch')
+const LEAVE = '\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l'
+const status = (screen: string[]) => screen.findLast((l) => l.includes('skepsis ')) ?? ''
+
+// Each test waits through timed pty steps (several seconds per test).
+describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
+  it('passes the patch through when stdout is not a terminal', () => {
+    const text = readFileSync(small, 'utf8')
+    expect(
+      execFileSync('node', [CLI, '--tui'], { input: text }).toString() === text,
+    ).toBeTruthy()
+    const fromFile = execFileSync('node', [CLI, '--tui'], {
+      stdio: [openSync(small, 'r'), 'pipe'],
+    })
+    expect(fromFile.toString() === text).toBeTruthy()
+  })
+
+  it('prints a patch that fits the screen, and exits', async () => {
+    const r = await runPty(small, [['wait', 3]])
+    expect(r.alive).toBe(false)
+    expect(r.exit).toBe(0)
+    // oxlint-disable-next-line no-control-regex -- escape sequences
+    expect(r.raw).not.toMatch(/\x1b\[\?1049h/)
+    expect(r.screen.some((l) => l.includes('fn twelve() {}'))).toBeTruthy()
+  })
+
+  it('q leaves the screen as it was, Q leaves the last frame', async () => {
+    const before = await runPty(
+      big,
+      [
+        ['write', 'jjj'],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { cwd: demo },
+    )
+    expect(before.alive).toBe(false)
+    expect(before.raw.endsWith(LEAVE)).toBeTruthy()
+    expect(!before.screen.some((l) => l.includes('skepsis '))).toBeTruthy()
+    const kept = await runPty(
+      big,
+      [
+        ['write', 'jjj'],
+        ['write', 'Q'],
+        ['wait', 3],
+      ],
+      { cwd: demo },
+    )
+    expect(kept.alive).toBe(false)
+    expect(status(kept.screen)).toMatch(/skepsis 4\/370/)
+  })
+
+  it('a bracketed paste goes into the comment box as text, and enter sends it', async () => {
+    const out = join(mkdtempSync(join(tmpdir(), 'skepsis-tui-')), 'comments.jsonl')
+    const r = await runPty(
+      big,
+      [
+        ['write', 'jjjc'],
+        ['write', '\x1b[200~pasted\nacross lines q\x1b[201~'],
+        ['write', '\r'],
+        ['sleep', 0.5],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { cwd: demo, args: ['--send', `cat >> ${out}`] },
+    )
+    expect(r.alive).toBe(false)
+    // Patch arrived on stdin from an unknown parent command.
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({
+      version: 1,
+      root: demo,
+      diff: { command: 'stdin', toWorkingCopy: false },
+      file: '.github/workflows/ci.yml',
+      side: 'additions',
+      lines: [1, 1],
+      text: 'pasted\nacross lines q',
+    })
+  })
+
+  it('shows a failed send in the comment box, with stderr or else the status and stdout', async () => {
+    const sendWith = (command: string) =>
+      runPty(
+        big,
+        [
+          ['write', 'jjjchello'],
+          ['sleep', 0.3],
+          ['write', '\r'],
+          ['sleep', 1],
+        ],
+        { cwd: demo, args: ['--send', command], rows: 16, cols: 80 },
+      )
+    expect(box(await sendWith('echo boom >&2; exit 3'))).toStrictEqual(['hello', 'boom'])
+    expect(box(await sendWith('echo "bad request"; exit 2'))).toStrictEqual([
+      'hello',
+      '--send command exited with 2',
+      'bad request',
+    ])
+  })
+
+  it('kitty keys are pushed when the terminal answers, and read as CSI u', async () => {
+    const r = await runPty(
+      big,
+      [['answer'], ['write', 'jjj'], ['write', '\x1b[120u\x1b[106u'], ['sleep', 0.3]],
+      { cwd: demo },
+    )
+    expect(r.raw.includes('\x1b[>1u')).toBeTruthy()
+    expect(status(r.screen)).toMatch(/2 lines selected/)
+    const plain = await runPty(
+      big,
+      [
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { cwd: demo },
+    )
+    expect(!plain.raw.includes('\x1b[>1u')).toBeTruthy()
+    const popped = await runPty(big, [['answer'], ['write', 'q'], ['wait', 3]], {
+      cwd: demo,
+    })
+    expect(popped.raw.endsWith('\x1b[<u' + LEAVE)).toBeTruthy()
+  })
+
+  it('images go as PNG files with Unicode placeholders, and are deleted on quit', async () => {
+    const r = await runPty(
+      big,
+      [
+        ['answer'],
+        ['write', '\x10guide\r'],
+        ['write', 'm'],
+        ['sleep', 0.5],
+        ['write', '\x10diagram\r'],
+        ['write', '\tm'],
+        ['sleep', 0.5],
+        ['write', 'q'],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      {
+        cwd: demo,
+        env: { SKEPSIS_OLD_ROOT: 'old' },
+      },
+    )
+    expect(r.alive).toBe(false)
+    const sends = [
+      // oxlint-disable-next-line no-control-regex -- escape sequences
+      ...r.raw.matchAll(/\x1b_Ga=T,f=100,t=d,i=(\d+),U=1,c=(\d+),r=(\d+),q=2,m=[01];/g),
+    ].map((m) => m.slice(1).map(Number))
+    // The preview's diagram, then the image view's old and new sides.
+    expect(sends.length).toBe(3)
+    expect(r.raw.includes('\u{10EEEE}')).toBeTruthy()
+    for (const [id] of sends)
+      expect(r.raw.includes(`\x1b_Ga=d,d=I,i=${id},q=2\x1b\\`)).toBeTruthy()
+    // Without a kitty graphics reply, render the text summary fallback.
+    const plain = await runPty(
+      big,
+      [
+        ['write', '\x10guide\r'],
+        ['write', 'm'],
+        ['sleep', 0.5],
+      ],
+      { cwd: demo },
+    )
+    expect(!plain.raw.includes('\x1b_Ga=T')).toBeTruthy()
+    expect(
+      plain.screen.some((l) => /▣ diagram\.png, 480×200 px, \d+ KB/.test(l)),
+    ).toBeTruthy()
+  })
+
+  it('the cell size is asked for again after a resize', async () => {
+    const r = await runPty(big, [['answer'], ['resize', 24, 80]], { cwd: demo })
+    expect(r.raw.split('\x1b[16t').length - 1).toBe(2)
+  })
+
+  for (const [name, steps, code] of [
+    [
+      'SIGTERM',
+      [
+        ['signal', 'TERM'],
+        ['wait', 2],
+      ],
+      143,
+    ],
+    [
+      'SIGINT',
+      [
+        ['signal', 'INT'],
+        ['wait', 2],
+      ],
+      130,
+    ],
+    [
+      'SIGHUP',
+      [
+        ['signal', 'HUP'],
+        ['wait', 2],
+      ],
+      129,
+    ],
+  ] as [string, Step[], number][]) {
+    it(`${name} puts the terminal back and exits`, async () => {
+      const r = await runPty(big, [['write', 'j'], ...steps], { cwd: demo })
+      expect(r.alive).toBe(false)
+      expect(r.exit).toBe(code << 8)
+      expect(r.raw.endsWith(LEAVE)).toBeTruthy()
+    })
+  }
+
+  it('q quits where a lexer module fails to load', async () => {
+    // Copy the built CLI and replace the Rust lexer with a stub that throws on import.
+    const dist = join(mkdtempSync(join(tmpdir(), 'skepsis-tui-')), 'dist')
+    cpSync(join(CLI, '..'), dist, { recursive: true })
+    writeFileSync(join(dist, 'lexers', 'rust.js'), 'throw new Error("broken lexer")\n')
+    const patch = join(dist, 'p.patch')
+    const body = Array.from({ length: 60 }, (_, i) => `+let x${i} = ${i};\n`).join('')
+    writeFileSync(
+      patch,
+      `diff --git a/m.rs b/m.rs\nindex 1111111..2222222 100644\n--- a/m.rs\n+++ b/m.rs\n@@ -0,0 +1,60 @@\n${body}`,
+    )
+    const r = await runPty(
+      patch,
+      [
+        ['sleep', 1],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { command: ['node', join(dist, 'cli.js'), '--tui'] },
+    )
+    expect(r.alive).toBe(false)
+  })
+
+  it('a diff that fits one screen at 159 columns prints unified, as it was measured', async () => {
+    // Side by side starts at 160 columns. Printed inline, the view gets 1 more column, since it has
+    // no scrollbar.
+    const r = await runPty(small, [['wait', 3]], { rows: 60, cols: 159 })
+    expect(r.alive).toBe(false)
+    expect(r.screen.some((l) => l.includes('│'))).toBe(false)
+  })
+
+  it('ctrl-c stops the pager and the command still writing its patch', async () => {
+    const empty = join(mkdtempSync(join(tmpdir(), 'skepsis-tui-')), 'empty')
+    writeFileSync(empty, '')
+    // Simulate a slow upstream command (like `git log -p`) holding the pipe open for 8 seconds.
+    const r = await runPty(
+      empty,
+      [
+        ['sleep', 1],
+        ['write', '\x03'],
+        ['wait', 3],
+      ],
+      { command: ['sh', '-c', `sleep 8 | node ${CLI} --tui`] },
+    )
+    expect(r.alive).toBe(false)
+  })
+
+  it('exits when its terminal closes', async () => {
+    const r = await runPty(big, [['write', 'j'], ['close'], ['wait', 3]], { cwd: demo })
+    expect(r.alive).toBe(false)
+  })
+
+  it('the selection over wide characters copies by display width', async () => {
+    // Drag from the second to the fourth wide character of `中文字符和`; OSC 52 has the copy.
+    const unicode = at('fixtures/unicode.patch')
+    const first = await runPty(unicode, [['write', 'jjjj']], { rows: 10, cols: 60 })
+    const y = first.screen.findIndex((l) => l.includes('中文字符和'))
+    // Everything before it on the line is ASCII, so its index in the string is its column.
+    const x = first.screen[y]!.indexOf('中')
+    const sgr = (b: number, col: number, end = 'M') =>
+      `\x1b[<${b};${col + 1};${y + 1}${end}`
+    const r = await runPty(
+      unicode,
+      [
+        ['write', 'jjjj'],
+        ['write', sgr(0, x + 2) + sgr(32, x + 7) + sgr(0, x + 7, 'm')],
+      ],
+      { rows: 10, cols: 60 },
+    )
+    // oxlint-disable-next-line no-control-regex -- escape sequences
+    const copied = /\x1b\]52;c;([A-Za-z0-9+/=]*)\x07/.exec(r.raw)
+    expect(Buffer.from(copied?.[1] ?? '', 'base64').toString()).toBe('文字符')
+  })
+})

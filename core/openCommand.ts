@@ -6,8 +6,9 @@
  * Copyright Oxide Computer Company
  */
 
-/** The command that opens `url`: `openCmd` (--open-cmd) given the URL as its
- *  last argument, or the system opener. The CLI opens the page with it. */
+/** Builds the command to open `url` using `openCmd` (--open-cmd, receiving the
+ *  URL as its last argument) or the platform's default opener. Used by the CLI
+ *  for the web UI and by the TUI for clicked links. */
 export function urlOpenCommand(
   url: string,
   openCmd: string | null,

@@ -1,0 +1,124 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, you can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright Oxide Computer Company
+ */
+
+// Headless test harness for App. Feeds key tokens as raw terminal bytes through InputParser and
+// renders frames through Grid to plain-text snapshots.
+import { readFileSync } from 'node:fs'
+import type { SendInput } from '../core/send.ts'
+import { App } from './app.ts'
+import { InputParser } from './input.ts'
+import { parsePatch } from './patch.ts'
+
+export const fixture = (name: string) =>
+  readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')
+
+const keyBytes: Record<string, string> = {
+  enter: '\r',
+  esc: '\x1b',
+  tab: '\t',
+  space: ' ',
+  backspace: '\x7f',
+  up: '\x1b[A',
+  down: '\x1b[B',
+  left: '\x1b[D',
+  right: '\x1b[C',
+  pagedown: '\x1b[6~',
+  pageup: '\x1b[5~',
+  'alt-enter': '\x1b\r',
+  'shift-enter': '\x1b[13;2u',
+  'ctrl-z': '\x1a',
+}
+
+/** Encodes a test input token (`<ctrl-p>`, `<enter>`, `<click x y>`, `<drag x y>`, `<release x y>`,
+ * `<wheel-down x y>`, `<paste text>`, or literal text) into terminal bytes. */
+function bytes(token: string): string {
+  const m = /^<([\w-]+)(?: (.*))?>$/.exec(token)
+  if (!m) return token
+  const [, name = '', rest] = m
+  const [x = 0, y = 0] = (rest ?? '').split(' ').map(Number)
+  const sgr = (b: number, end = 'M') => `\x1b[<${b};${x + 1};${y + 1}${end}`
+  if (name === 'click') return sgr(0) + sgr(0, 'm')
+  if (name === 'press') return sgr(0)
+  if (name === 'drag') return sgr(32)
+  if (name === 'release') return sgr(0, 'm')
+  if (name === 'wheel-down') return sgr(65)
+  if (name === 'wheel-up') return sgr(64)
+  if (name === 'paste') return `\x1b[200~${rest}\x1b[201~`
+  if (keyBytes[name]) return keyBytes[name]
+  const ctrl = /^ctrl-([a-z])$/.exec(name)
+  if (ctrl) return String.fromCharCode(ctrl[1]!.charCodeAt(0) - 96)
+  throw new Error(`no bytes for ${token}`)
+}
+
+export interface Run {
+  app: App
+  sent: object[]
+  copied: string[]
+  opened: string[]
+  type(keys: string): Promise<void>
+  screen(): string
+}
+
+export async function open(
+  patch: string,
+  opts: {
+    width?: number
+    height?: number
+    /** Enables comments. A function given here does the sending and resolves to why a send failed,
+     * if it did. */
+    send?: boolean | ((p: SendInput) => Promise<string | undefined>)
+    graphics?: boolean
+  } = {},
+): Promise<Run> {
+  const run: Run = {
+    sent: [],
+    copied: [],
+    opened: [],
+    app: undefined as unknown as App,
+    async type(s: string) {
+      const parser = new InputParser()
+      for (const token of s.match(/<[^>]+>|[^<]/gu) ?? []) {
+        for (const e of parser.feed(bytes(token))) run.app.input(e)
+        // oxlint-disable-next-line no-await-in-loop -- each key sees the last one's effects
+        await run.app.busy
+        run.app.draw()
+      }
+    },
+    screen: () => run.app.draw().lines().join('\n'),
+  }
+  run.app = new App(
+    // Use 4-column tabs to match the existing snapshots.
+    parsePatch(patch, 4),
+    opts.width ?? 80,
+    opts.height ?? 16,
+    {
+      copy: (t) => run.copied.push(t),
+      open: (u) => run.opened.push(u),
+      send: async (p) => {
+        run.sent.push(p)
+        return typeof opts.send === 'function' ? opts.send(p) : undefined
+      },
+      redraw: () => {},
+    },
+    !!opts.send,
+  )
+  if (opts.graphics) [run.app.graphics, run.app.cell] = [true, [8, 16]]
+  run.app.draw() // Match the pager, which draws an initial frame before reading input.
+  return run
+}
+
+/** Opens `patch`, feeds `keys`, and returns the resulting screen text. */
+export async function shown(
+  patch: string,
+  keys: string,
+  opts?: Parameters<typeof open>[1],
+): Promise<string> {
+  const run = await open(patch, opts)
+  await run.type(keys)
+  return run.screen()
+}

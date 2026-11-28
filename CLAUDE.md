@@ -19,11 +19,15 @@ The npm package `@oxide/skepsis` has the CLI as its bin and a library entry
 as its export. `npm run build` removes `dist/`, builds the frontend into
 `dist/web`, then bundles the CLI and the library with tsdown into
 `dist/cli.js`, `dist/lib.js`, and `dist/lib.d.ts`. The CLI build also writes
-two chunks beside `cli.js`: `main-<hash>.js` with the server, which `cli.js`
-imports only when it starts the server, and `types-<hash>.js` with the
-`shared/types.ts` constants that both use. Runtime dependencies are bundled
-into these files, so the published package has no
-production dependencies and `npx @oxide/skepsis` does not run a build step.
+chunks beside `cli.js`: one with the server, which `cli.js` imports only when
+it starts the server, one with `tui/main.ts`, which it imports only for
+`--tui`, the TUI's own lazy chunks (the pager, the Markdown preview, the
+images, and Pierre's highlighter), and the `core/` and `shared/types.ts` code
+they share. It also copies Pierre's lexers, one module per language, to
+`dist/lexers/`, which `tui/highlight.ts` imports from for the languages in a
+diff. Runtime dependencies are bundled into these files, so the published
+package has no production dependencies and `npx @oxide/skepsis` does not run a
+build step.
 `lib.d.ts` must not import anything: hono and zod are devDependencies, so
 their types can't appear in the library's API.
 
@@ -49,6 +53,14 @@ and argument errors don't load it. `core/comment.ts` and `core/commentSyntax.ts`
 are the one exception to `core/`'s zero-package rule: they load
 linguist-languages and Lezer for working-copy comment insertion.
 `src/` is the frontend (`App.tsx` is all of it, plus `styles.css`).
+`tui/` is the terminal UI for `--tui`, with its own terminal layer and no
+framework. It imports only Node built-ins, `core/`, `shared/types.ts`,
+`shared/lineContext.ts`, and the packages it bundles (Pierre Highlights,
+marked, and get-east-asian-width), which oxlint enforces. `cli.ts` imports it
+only for `--tui`. Its pty tests (`tui/pty.test.ts`) run the built CLI in a
+pseudo-terminal. `npm test` skips them. `npm run test:pty` runs them after
+`npm run build`, skipping them only where no pty opens, as in a sandbox, and
+`npm run ci` runs them.
 `shared/` holds types and constants that the rest import. `shared/types.ts`
 has no run-time imports, so importing a type or constant from it loads
 nothing else. The zod request schemas are in

@@ -196,6 +196,20 @@ describe('runSend', () => {
     })
   })
 
+  it('gives stdout with the status where stderr is empty', async () => {
+    expect(await runSend('echo "bad request"; exit 2', payload(), opts)).toStrictEqual({
+      ok: false,
+      error: '--send command exited with 2',
+      output: 'bad request',
+    })
+    expect(
+      await runSend('echo ignored; echo nope >&2; exit 1', payload(), opts),
+    ).toStrictEqual({
+      ok: false,
+      error: 'nope',
+    })
+  })
+
   it('kills a command that runs past the timeout, with what it started', async () => {
     const start = Date.now()
     const result = await runSend('sleep 30', payload(), { ...opts, timeoutMs: 200 })

@@ -17,8 +17,40 @@ const common = {
   outExtensions: () => ({ js: '.js' }),
 }
 
+// commander requires node:process, which the bundler turns into an import.
+// Importing node:process reads every property of `process`, including stdin,
+// which opens stdin as a non-blocking stream and causes the TUI's synchronous
+// pipe read to fail with EAGAIN. Because commander uses only the default
+// export, which is the global, its import is replaced with the global
+// `process`. The server's named imports stay untouched since the server never
+// loads under --tui.
+const processGlobal = {
+  name: 'commander-process-global',
+  resolveId: (id: string, importer?: string) =>
+    id === 'node:process' && importer?.includes('/node_modules/commander/')
+      ? '\0process'
+      : null,
+  load: (id: string) => (id === '\0process' ? 'export default process' : null),
+}
+
 export default defineConfig([
-  { ...common, entry: ['cli.ts'], dts: false },
+  {
+    ...common,
+    entry: ['cli.ts'],
+    dts: false,
+    plugins: [processGlobal],
+    // Copy Pierre's per-language lexers to dist/lexers for tui/highlight.ts to
+    // load on demand. Dynamic imports with runtime paths are not bundled.
+    copy: [
+      {
+        from: [
+          'node_modules/@pierre/highlights/dist/langs/*.js',
+          '!node_modules/@pierre/highlights/dist/langs/*.workerd.js',
+        ],
+        to: 'dist/lexers',
+      },
+    ],
+  },
   {
     ...common,
     entry: ['lib.ts'],

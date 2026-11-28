@@ -1,0 +1,8 @@
+diff --git a/submodule b/submodule
+new file mode 160000
+index 0000000..d1e5a0a
+--- /dev/null
++++ b/submodule
+@@ -0,0 +1 @@
++Subproject commit d1e5a0a43ea6f3e1b0a4c5ac1d4b7c4bdb4fd7c1
+Submodule submodule contains untracked content

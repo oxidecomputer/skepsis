@@ -10,6 +10,7 @@
 import { spawn } from 'child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isatty } from 'node:tty'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
 import { urlOpenCommand } from './core/openCommand.ts'
@@ -51,6 +52,10 @@ const program = new Command()
     'Show how the change in --to differs from the change in --from (jj only)',
   )
   .option('--git', 'force git mode (skip jj detection)')
+  .option(
+    '--tui',
+    'review in the terminal instead of the browser, as a pager with the patch on stdin or running the diff itself',
+  )
   .option('--dev', 'run with Vite dev server for development')
   .option('--host <address>', 'address to bind the HTTP server to', 'localhost')
   .option('-p, --port <number>', 'port for the browser UI (default: a free one)', parsePort)
@@ -58,7 +63,7 @@ const program = new Command()
   .addOption(
     new Option(
       '--open-cmd <command>',
-      'shell command that opens the page, given the URL as its last argument',
+      'shell command that opens the page (with --tui, a link), given the URL as its last argument',
     )
       .env('SKEPSIS_OPEN')
       .default('', 'the system opener'),
@@ -79,7 +84,10 @@ const program = new Command()
   .argument('[files...]', 'Limit diff to these paths (passed through to jj/git)')
   .addHelpText(
     'after',
-    '\nOnce the server is listening, it prints one line to stdout,\n' +
+    '\nWith --tui and stdin not a terminal, as when jj or git runs it as its pager\n' +
+      '(`jj diff --git | skepsis --tui`), skepsis shows the patch on stdin. With a\n' +
+      'range flag, --git, or paths, or with stdin a terminal, it runs the diff itself.\n' +
+      '\nOnce the server is listening, it prints one line to stdout,\n' +
       '`skepsis on <url> (<diff command>)`, for scripts that start it in the\n' +
       'background with --no-open. The URL ends in a per-run #token= the page\n' +
       'needs, so open it whole.\n\n' +
@@ -120,6 +128,36 @@ function resolveDiffSource(): DiffArgs {
   } catch (err) {
     fail((err as Error).message)
   }
+}
+
+/** Starts the TUI. Browser flags are refused when given on the command line
+ *  (their environment variables are ignored). */
+async function startTui() {
+  const browserFlags = {
+    dev: '--dev',
+    host: '--host',
+    port: '--port',
+    open: '--no-open',
+    openCmd: '--open-cmd',
+  }
+  const given = Object.entries(browserFlags).filter(
+    ([key]) => program.getOptionValueSource(key as keyof typeof opts) === 'cli',
+  )
+  if (given.length) {
+    fail(`--tui can't be combined with ${given.map(([, flag]) => flag).join(', ')}`)
+  }
+  // As a pager, read the patch on stdin unless flags or paths choose the diff.
+  const choosesDiff =
+    opts.revisions || opts.from || opts.to || opts.interdiff || opts.git || files.length
+  // Use isatty(0) instead of touching process.stdin, which makes a pipe
+  // non-blocking and breaks the pager's synchronous read.
+  const diffSource = !isatty(0) && !choosesDiff ? null : resolveDiffSource()
+  // Loaded dynamically, as the server is below, so that a browser run never
+  // loads the TUI.
+  const { runTui } = await import('./tui/main.ts')
+  await runTui({ diffSource, cwd, send, tabSize: opts.tabSize }).catch((err: Error) =>
+    fail(err.message),
+  )
 }
 
 const children: ReturnType<typeof spawn>[] = []
@@ -219,4 +257,6 @@ async function startBrowser() {
   }
 }
 
-await startBrowser()
+// Kept last so all top-level bindings above are initialized before either runs.
+if (opts.tui) await startTui()
+else await startBrowser()

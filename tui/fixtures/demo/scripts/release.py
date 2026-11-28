@@ -1,0 +1,2 @@
+VERSION = "0.2.0"
+TAG = f"v{VERSION}"

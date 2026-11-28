@@ -27,6 +27,7 @@
     "noPropertyAccessFromIndexSignature": false
   },
   // Build output: with allowJs it would otherwise be type-checked, and the
-  // declaration build for lib.ts fails on it
-  "exclude": ["dist", "node_modules"]
+  // declaration build for lib.ts fails on it. The TUI's fixtures include the
+  // sources of a demo project, which aren't skepsis's.
+  "exclude": ["dist", "node_modules", "tui/fixtures"]
 }

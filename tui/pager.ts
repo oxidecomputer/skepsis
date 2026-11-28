@@ -1,0 +1,177 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, you can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright Oxide Computer Company
+ */
+
+// TUI pager lifecycle: enters raw mode, loads the patch (from stdin or VCS), then either prints it
+// directly if it fits in one screen (like `less -F`) or runs the full-screen interactive loop until
+// `q` or `Q`.
+import { readFile } from 'node:fs'
+import { urlOpenCommand } from '../core/openCommand.ts'
+import { buildPayload, oneAtATime, runSend } from '../core/send.ts'
+import { App } from './app.ts'
+import { Grid } from './grid.ts'
+import { highlightAll, highlightHunk, langOf, load, pierre } from './highlight.ts'
+import { InputParser } from './input.ts'
+import type { TuiOptions } from './main.ts'
+import { parsePatch } from './patch.ts'
+import { Terminal } from './term.ts'
+
+const { spawn } = process.getBuiltinModule('node:child_process')
+
+/** Escapes terminal control sequences and C0/C1 control characters in non-patch interactive output
+ * while preserving ordinary whitespace (`\t`, `\n`, `\r`) and ANSI SGR color codes (`\x1b[...m`). */
+export function sanitizeTerminalOutput(text: string): string {
+  // oxlint-disable-next-line no-control-regex -- sanitizing terminal control sequences
+  return text.replace(/\x1b\[[0-9;:]*m|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x80-\x9f]/g, (m) => {
+    if (m.startsWith('\x1b[')) return m
+    if (m === '\x1b') return '␛'
+    return `\\x${m.charCodeAt(0).toString(16).padStart(2, '0')}`
+  })
+}
+
+export async function run(opts: TuiOptions, mark: (name: string) => void) {
+  mark('imported')
+  const term = new Terminal() // raw mode before anything can echo
+  mark('raw')
+  if (langOf('x.rs')) void pierre() // unless colors are off
+  const patchText = await readPatch(opts, term)
+  mark('read')
+  const patch = parsePatch(patchText, opts.tabSize)
+  mark('parsed')
+  if (!patch.files.length) {
+    term.restore()
+    process.stdout.write(sanitizeTerminalOutput(patchText))
+    process.exit(0)
+  }
+  const [width, height] = term.size
+  // Set once the screen is taken, below. (oxlint misses that assignment after process.exit.)
+  // oxlint-disable-next-line prefer-const
+  let redraw: (() => void) | undefined
+  const { cwd, send: command } = opts
+  const send = command
+    ? oneAtATime((payload) =>
+        runSend(command, payload, { cwd, env: { SKEPSIS_ROOT: cwd } }),
+      )
+    : null
+  const app = new App(
+    patch,
+    width,
+    height,
+    {
+      copy,
+      open: (url) => open(url, opts.openCmd),
+      send: async (input) => {
+        const r = await send!(buildPayload(opts.diffSource, cwd, input))
+        if (r.ok) return undefined
+        // When stderr was empty, include the last lines of stdout in case the command logged its
+        // error there.
+        return r.output
+          ? `${r.error}\n${r.output.split('\n').slice(-4).join('\n')}`
+          : r.error
+      },
+      redraw: () => redraw?.(),
+    },
+    !!send,
+    cwd,
+  )
+  const view = app.view
+  view.highlight = (h) => void highlightHunk(patch, patch.hunks[h]!)
+  // Preload lexers for languages visible in the initial viewport before first draw.
+  await load(
+    [...view.screen.onScreen()].map(([i]) => langOf(patch.files[view.rows[i]!.file]!.path)),
+  )
+  mark('lexers')
+
+  // If the diff fits on one screen (leaving a row for the shell prompt), print inline and exit.
+  if (view.screen.fits(height - 1)) {
+    const lines = Math.min(
+      height - 1,
+      [...view.screen.onScreen()].reduce((n, [i]) => n + view.screen.height(i), 0),
+    )
+    // Add one column for the omitted scrollbar while locking the layout that was measured.
+    view.layout = view.split ? 'split' : 'unified'
+    view.resize(width + 1, lines)
+    view.bare = true
+    const grid = new Grid(width + 1, lines)
+    view.draw(grid, { x: 0, y: 0, w: width + 1, h: lines })
+    term.restore()
+    process.stdout.write(grid.ansi(lines, width))
+    mark('printed')
+    process.exit(0)
+  }
+
+  const parser = new InputParser()
+  /** Pending escape sequences (such as OSC 52 clipboard copies) emitted with the next frame. */
+  let pending = ''
+  redraw = () => {
+    if (app.quit) return quit()
+    const grid = app.draw()
+    term.draw(grid, pending + app.out)
+    pending = ''
+  }
+  term.start((data) => {
+    for (const e of parser.feed(data)) {
+      if (e.type !== 'reply') app.input(e)
+      else {
+        term.reply(e.kind, e.value)
+        ;[app.graphics, app.cell] = [term.graphics, term.cell]
+      }
+    }
+    redraw()
+  })
+  process.stdout.on('resize', () => {
+    app.resize(...term.size)
+    term.askCellSize()
+    redraw()
+  })
+  redraw()
+  mark('first-frame')
+  void highlightAll(patch, () => {
+    mark('highlighted')
+    redraw()
+  })
+
+  function quit() {
+    const last = app.quit === 'quit-keep' ? app.draw().ansi() : ''
+    term.restore((app.images?.clear() ?? '') + last)
+    process.exit(0)
+  }
+
+  /** Copy through the terminal (OSC 52, which works over SSH) and to the macOS pasteboard. */
+  function copy(copied: string) {
+    pending += `\x1b]52;c;${Buffer.from(copied).toString('base64')}\x07`
+    if (process.platform === 'darwin')
+      spawn('pbcopy', { stdio: ['pipe', 'ignore', 'ignore'] })
+        .on('error', () => {})
+        .stdin!.end(copied)
+  }
+}
+
+function open(url: string, openCmd: string | null) {
+  const { cmd, args } = urlOpenCommand(url, openCmd)
+  spawn(cmd, args, { detached: true, stdio: 'ignore' })
+    .on('error', () => {})
+    .unref()
+}
+
+/** Reads the patch from stdin or runs the diff command. On diff failure, restores the terminal,
+ * prints the error, and exits with status 1, as skepsis does for the browser. */
+async function readPatch({ diffSource, cwd }: TuiOptions, term: Terminal): Promise<string> {
+  // Read stdin asynchronously so ctrl-c on /dev/tty is handled while waiting.
+  if (!diffSource)
+    return new Promise((done, fail) =>
+      readFile(0, 'utf8', (err, text) => (err ? fail(err) : done(text))),
+    )
+  const { getDiff } = await import('../core/diff.ts')
+  try {
+    return (await getDiff(diffSource, cwd)).patch
+  } catch (err) {
+    term.restore()
+    console.error((err as Error).message)
+    return process.exit(1)
+  }
+}

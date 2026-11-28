@@ -135,6 +135,51 @@ skepsis -f v1.2.0 -t v1.3.0      # compare two tags
 skepsis --git                    # force git in a jj-colocated repo
 ```
 
+### In the terminal
+
+`--tui` shows the diff in the terminal instead of a browser, with no server. It
+works two ways:
+
+- As a pager: with the patch on stdin, as when jj or git runs it as its pager,
+  it shows that patch. See below to set it up.
+- On its own: with a range flag, `--git`, or paths, or with stdin a terminal, it
+  runs the diff those flags give, as the browser would.
+
+To use it as jj's pager, or as git's for its diffs:
+
+```
+jj config set --user ui.pager 'skepsis --tui'
+jj config set --user ui.diff-formatter :git
+git config --global pager.diff 'skepsis --tui'
+git config --global pager.show 'skepsis --tui'
+```
+
+jj has one pager for every command. Output that isn't a patch, such as `jj
+log`'s, is printed as is without paging. To keep `less` for those, pipe the
+patch instead: `jj diff --git | skepsis --tui`.
+
+If the patch fits the screen, skepsis prints it and exits, as `less -F` does.
+When stdout isn't a terminal, the patch is passed through unchanged.
+
+`--send` works as it does in the page: `c` opens a comment box on the cursor's
+line or the selected lines, and `enter` sends it, with the same JSON. If the
+command fails, the box stays open with the comment and shows the command's
+stderr, or else its exit status and the end of its stdout. As a pager, skepsis
+can't tell which command printed the patch, so the JSON's `diff.command` is
+`stdin` and `diff.toWorkingCopy` is false. `--open-cmd` opens the links clicked
+in the Markdown preview, and `--tab-size` applies too. `--host`, `--port`,
+`--no-open`, and `--dev` are for the browser. `--tui` refuses them.
+
+Press `?` for the keys. Besides moving, folding, and searching, there's side by
+side (`s`, automatic from 160 columns), a files panel (`b`), a fuzzy file picker
+(`ctrl-p`), and text selection with the mouse, copied when you let go. `m` shows
+the cursor's file rendered: a Markdown preview, with images in terminals that
+support the kitty graphics protocol, or an image file's old and new versions.
+Outside a search, `n` and `p` go to the next and previous file. In a search,
+`n` and `N` go to the next and previous match. `ctrl-c` quits, as `q` does.
+While the patch is still coming, it also stops the command writing it, as it
+would without skepsis.
+
 ## How it works
 
 The CLI starts a local HTTP server that shells out to `jj diff`
