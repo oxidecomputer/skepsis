@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { DiffArgs, DiffResponse, FileContentsResponse } from '../shared/types.ts'
 import type { App } from './app.ts'
-import { isolateVcsConfig, run } from './testUtil.ts'
+import { isolateVcsConfig, run } from '../testUtil.ts'
 
 // See main.test.ts: HOME must be isolated before app.ts loads.
 const home = await isolateVcsConfig()

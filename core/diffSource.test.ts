@@ -10,8 +10,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { buildDiffSource, detectVcs } from './diffSource.ts'
-import { isolateVcsConfig, requireJj, run } from './testUtil.ts'
+import { buildDiffSource, commentsAllowed, detectVcs } from './diffSource.ts'
+import { isolateVcsConfig, requireJj, run } from '../testUtil.ts'
 
 const home = await isolateVcsConfig()
 let tmp: string
@@ -91,4 +91,11 @@ describe('in a repo other than the process cwd', () => {
   it("passes on git's error outside a repo", () => {
     expect(() => buildDiffSource({ cwd: tmp, vcs: 'git' })).toThrow(/not a git repository/)
   })
+})
+
+it('allows comments only in a diff, not an interdiff, that ends at the working copy', () => {
+  const src = { vcs: 'jj' as const, args: [], files: [], endpoints: null }
+  expect(commentsAllowed({ ...src, toWorkingCopy: true })).toBe(true)
+  expect(commentsAllowed({ ...src, toWorkingCopy: false })).toBe(false)
+  expect(commentsAllowed({ ...src, toWorkingCopy: true, interdiff: true })).toBe(false)
 })

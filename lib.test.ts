@@ -13,7 +13,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { TOKEN_HEADER } from './shared/types.ts'
 import type { DiffResponse, ErrorResponse, FileContentsResponse } from './shared/types.ts'
 import type { App, SendPayload } from './lib.ts'
-import { isolateVcsConfig, run } from './server/testUtil.ts'
+import { isolateVcsConfig, run } from './testUtil.ts'
 
 // See server/main.test.ts: HOME must be isolated before the server loads.
 const home = await isolateVcsConfig()

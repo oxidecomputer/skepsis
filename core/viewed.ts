@@ -28,9 +28,9 @@
  * Entries older than 30 days are pruned on load.
  */
 
-import { join } from 'path'
-import { createHash } from 'crypto'
-import { mkdir, readFile, writeFile } from 'fs/promises'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { ViewedMap } from '../shared/types.ts'
 
 const BASE_DIR = join(process.env['HOME'] ?? '~', '.local', 'share', 'skepsis')

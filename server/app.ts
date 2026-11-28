@@ -12,17 +12,18 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { zValidator } from '@hono/zod-validator'
 import { basename, join } from 'node:path'
 import type { DiffArgs } from '../shared/types.ts'
-import { getDiff, patchHash } from './diff.ts'
-import { displayCommand } from './displayCommand.ts'
-import { getFileContents } from './fileContents.ts'
-import { getGeneratedFiles } from './generated.ts'
-import { loadViewed, markViewed, unmarkViewed, unmarkViewedAll } from './viewed.ts'
-import { insertComment, removeComment } from './comment.ts'
-import { getCommentSyntaxes } from './commentSyntax.ts'
-import { loadTheme, saveTheme, themeBootScript } from './settings.ts'
+import { diffPaths, getDiff, patchHash } from '../core/diff.ts'
+import { commentsAllowed } from '../core/diffSource.ts'
+import { displayCommand } from '../core/displayCommand.ts'
+import { getFileContents } from '../core/fileContents.ts'
+import { getGeneratedFiles } from '../core/generated.ts'
+import { loadViewed, markViewed, unmarkViewed, unmarkViewedAll } from '../core/viewed.ts'
+import { insertComment, removeComment } from '../core/comment.ts'
+import { getCommentSyntaxes } from '../core/commentSyntax.ts'
+import { loadTheme, saveTheme, themeBootScript } from '../core/settings.ts'
 import { newToken, sendGate, tokenMatches } from './gate.ts'
-import { buildPayload } from './send.ts'
-import type { SendPayload, SendResult } from './send.ts'
+import { buildPayload, oneAtATime } from '../core/send.ts'
+import type { SendPayload, SendResult } from '../core/send.ts'
 import {
   viewedRequestSchema,
   viewedDeleteSchema,
@@ -32,9 +33,8 @@ import {
   sendRequestSchema,
   fileContentsQuerySchema,
   themeRequestSchema,
-  DEFAULT_TAB_SIZE,
-  TOKEN_HEADER,
-} from '../shared/types.ts'
+} from '../shared/schemas.ts'
+import { DEFAULT_TAB_SIZE, TOKEN_HEADER } from '../shared/types.ts'
 import type {
   DiffHashResponse,
   DiffResponse,
@@ -74,15 +74,13 @@ export interface App {
 export async function buildApp(opts: BuildOptions): Promise<App> {
   const { diffSource, cwd, poll = true, send, guard = true } = opts
   const { tabSize = DEFAULT_TAB_SIZE } = opts
-  // The paths in the latest diff, including the old names of renames. A
-  // request's path is joined onto the repo directory, so the routes that read
-  // or write files only take one of these: `../` could otherwise reach
-  // anything the process can.
+  // The paths in the latest diff. A request's path is joined onto the repo
+  // directory, so the routes that read or write files only take one of these:
+  // `../` could otherwise reach anything the process can.
   let diffFiles = new Set<string>()
   const runDiff = async () => {
     const diff = await getDiff(diffSource, cwd)
-    const renamedFrom = [...diff.patch.matchAll(/^rename from (.+)$/gm)].map((m) => m[1]!)
-    diffFiles = new Set([...Object.keys(diff.fileHashes), ...renamedFrom])
+    diffFiles = diffPaths(diff)
     return diff
   }
   /** Throws unless `file` is in the diff, running it again first if the last
@@ -120,10 +118,7 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
     )
   })
 
-  // An interdiff that ends at the working copy still can't take comments: a
-  // changed description shows as a file named JJ-COMMIT-DESCRIPTION, which a
-  // comment would create on disk.
-  const commentsEnabled = diffSource.toWorkingCopy && !diffSource.interdiff
+  const commentsEnabled = commentsAllowed(diffSource)
 
   app.get('/api/diff', async (c) => {
     const { patch, fileHashes } = await runDiff()
@@ -208,10 +203,9 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
   })
 
   // Calls `send`, which for the CLI runs a command, so only the page may call
-  // it (see gate.ts). Sends run one at a time in arrival order, so two quick
-  // ones can't reach the far end swapped.
-  let sendQueue: Promise<SendResult> = Promise.resolve({ ok: true, output: '' })
+  // it (see gate.ts).
   if (send) {
+    const sendInOrder = oneAtATime(send)
     app.post(
       '/api/send',
       async (c, next) => {
@@ -227,12 +221,9 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
       async (c) => {
         // The blob comes from the page with the lines and excerpt, so all
         // three describe the version on screen even if the file has changed
-        // since. Nothing here awaits, so sends join the queue as they arrive.
-        const payload = buildPayload(diffSource, cwd, c.req.valid('json'))
-        const run = () => send(payload)
-        const result = sendQueue.then(run, run)
-        sendQueue = result
-        const r = await result
+        // since. Nothing here awaits before sendInOrder, so sends queue up in
+        // the order they arrive.
+        const r = await sendInOrder(buildPayload(diffSource, cwd, c.req.valid('json')))
         if (!r.ok) return c.json({ error: r.error } satisfies ErrorResponse, 502)
         return c.json({ ok: true } satisfies OkResponse)
       },
@@ -265,9 +256,9 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
     return c.json({ ok: true } satisfies OkResponse)
   })
 
-  // Keep this path valid from source (`server/`) and from the published
-  // bundles (`dist/cli.js`, `dist/lib.js`): all are one directory below the
-  // package root.
+  // import.meta.dirname is `server/` from source and `dist/` in `dist/lib.js`
+  // or the server chunk imported by `dist/cli.js`. Both sit one level below the
+  // package root, so this path works for both.
   const distDir = join(import.meta.dirname, '..', 'dist', 'web')
 
   // No fallback to index.html for other paths: the page's URLs are relative,

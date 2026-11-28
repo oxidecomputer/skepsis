@@ -8,8 +8,9 @@
 
 import { defineConfig } from 'tsdown'
 
-// Both outputs go directly in dist/, which the server's path to dist/web
-// depends on (see distDir in server/app.ts).
+// Both outputs, and the chunks split from cli.js for its dynamic import of the
+// server, go directly in dist/. The server's path to dist/web depends on this
+// (see distDir in server/app.ts).
 const common = {
   outDir: 'dist',
   clean: false,
@@ -23,9 +24,10 @@ export default defineConfig([
     entry: ['lib.ts'],
     dts: true,
     inputOptions: {
-      // The dts build reads zod's declarations, since shared/types.ts imports
-      // it, and warns about each CommonJS one. None of zod's types end up in
-      // lib.d.ts. (Marking zod external instead leaves an `import "zod"`.)
+      // The dts build reads zod's declarations, since shared/schemas.ts
+      // imports it, and warns about each CommonJS one. None of zod's types
+      // end up in lib.d.ts. (Marking zod external instead leaves an
+      // `import "zod"`.)
       onLog(level, log, handler) {
         if (log.plugin === 'rolldown-plugin-dts:fake-js' && log.message.includes('/zod/'))
           return

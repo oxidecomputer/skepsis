@@ -12,8 +12,8 @@ import { join } from 'node:path'
 import { parsePatchFiles } from '@pierre/diffs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiffArgs } from '../shared/types.ts'
-import { diffCommand, extractFileHashes, normalizeJjRenames } from './diff.ts'
-import { isolateVcsConfig, requireJj, run } from './testUtil.ts'
+import { diffCommand, diffPaths, extractFileHashes, normalizeJjRenames } from './diff.ts'
+import { isolateVcsConfig, requireJj, run } from '../testUtil.ts'
 
 const base = { toWorkingCopy: true, files: [], endpoints: null }
 
@@ -311,5 +311,20 @@ describe('interdiff file hashes', () => {
   it("doesn't key files on their new blob", () => {
     expect(extractFileHashes(INTERDIFF)['f.txt']).toBe('a7bc997ebe')
     expect(extractFileHashes(INTERDIFF, true)['f.txt']).not.toBe('a7bc997ebe')
+  })
+})
+
+describe('diffPaths', () => {
+  it('has each file and the old name of each rename', () => {
+    const patch = [
+      'diff --git a/old.ts b/new.ts',
+      'similarity index 100%',
+      'rename from old.ts',
+      'rename to new.ts',
+      'diff --git a/f.txt b/f.txt',
+      'index 1111111..2222222 100644',
+    ].join('\n')
+    const fileHashes = extractFileHashes(patch)
+    expect(diffPaths({ patch, fileHashes })).toEqual(new Set(['new.ts', 'f.txt', 'old.ts']))
   })
 })

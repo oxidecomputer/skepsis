@@ -10,7 +10,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test as base, type Page } from '@playwright/test'
-import { clearSkepsisEnv, exec, startCli } from '../server/testUtil.ts'
+import { clearSkepsisEnv, exec, startCli } from '../testUtil.ts'
 
 export * from '@playwright/test'
 

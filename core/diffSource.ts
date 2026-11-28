@@ -96,6 +96,14 @@ function parseRange(rev: string): { left: string; right: string } | null {
   return { left, right }
 }
 
+/** Reports whether review comments can be written for this diff. Comments edit
+ *  files in the working copy, so the diff must end there. Interdiffs are
+ *  excluded because a changed description appears as JJ-COMMIT-DESCRIPTION,
+ *  which inserting a comment would create on disk. */
+export function commentsAllowed(src: DiffArgs): boolean {
+  return src.toWorkingCopy && !src.interdiff
+}
+
 /** The diff the CLI's flags ask for, in the repo at `cwd`. Throws on a
  *  combination it refuses */
 export function buildDiffSource(flags: {

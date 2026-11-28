@@ -20,13 +20,12 @@
  */
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { LOOPBACK } from '../shared/types.ts'
 
 export interface GateHeaders {
   host: string | undefined
   origin: string | undefined
 }
-
-export const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /** A fresh secret for one run of the server. */
 export function newToken(): string {
