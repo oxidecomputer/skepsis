@@ -73,3 +73,33 @@ it('serves several diffs in one process, each from its own directory, guard off'
     { oldContents: 'b1\n', newContents: 'b2\n' },
   ])
 })
+
+it('rejects comment mutations when the diff does not end at the working copy', async () => {
+  const dir = await repo('ro', 'r1\n', 'r2\n')
+  await run('git', ['add', '.'], dir)
+  await run('git', ['commit', '-qm', 'second'], dir)
+  const readOnly: DiffArgs = {
+    vcs: 'git',
+    args: ['HEAD~1', 'HEAD'],
+    toWorkingCopy: false,
+    files: [],
+    endpoints: { left: 'HEAD~1', right: { rev: 'HEAD' } },
+  }
+  const app = await buildApp({ cwd: dir, diffSource: readOnly, guard: false })
+  const post = await app.fetch(
+    new Request('https://example.ts.net/api/comment', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ file: 'f.txt', afterLine: 1, lineText: 'r2', text: 'nope' }),
+    }),
+  )
+  expect(post.status).toBe(403)
+  const del = await app.fetch(
+    new Request('https://example.ts.net/api/comment', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ file: 'f.txt', line: 1 }),
+    }),
+  )
+  expect(del.status).toBe(403)
+})

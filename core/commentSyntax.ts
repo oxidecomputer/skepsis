@@ -6,8 +6,8 @@
  * Copyright Oxide Computer Company
  */
 
-import { open } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { withContainedFile } from './containedFile.ts'
+import { basename, extname } from 'node:path'
 import type { Language, LanguageName } from 'linguist-languages'
 import * as languages from 'linguist-languages'
 import { parser } from '@lezer/javascript'
@@ -203,6 +203,12 @@ export function getCommentSyntax(file: string, firstLine: string): FileCommentSy
   return COMMENT_SYNTAX.get(lang) ?? null
 }
 
+export function reviewSyntaxes(syntax: FileCommentSyntax): CommentSyntax[] {
+  return syntax && 'sections' in syntax
+    ? Object.values(syntax.sections)
+    : [syntax ?? BARE_COMMENT]
+}
+
 // Consume whole tags, including quoted attributes, so a <style> or > inside
 // an attribute cannot start a section or end the surrounding tag.
 const MARKUP_TOKEN =
@@ -314,17 +320,14 @@ function inJsxChildren(code: string, offset: number): boolean {
 // shebang detection.
 const FIRST_LINE_BYTES = 256
 
-async function readFirstLine(path: string): Promise<string> {
-  const fh = await open(path)
-  try {
+export async function readFirstLine(root: string, file: string): Promise<string> {
+  return withContainedFile(root, file, 'read', async (fh) => {
     const buf = Buffer.alloc(FIRST_LINE_BYTES)
     const { bytesRead } = await fh.read(buf, 0, FIRST_LINE_BYTES, 0)
     const text = buf.subarray(0, bytesRead).toString('utf-8')
     const newline = text.indexOf('\n')
     return newline === -1 ? text : text.slice(0, newline)
-  } finally {
-    await fh.close()
-  }
+  })
 }
 
 /** Resolve the comment syntax for each of `files` (null = unknown file type,
@@ -342,7 +345,7 @@ export async function getCommentSyntaxes(
       // to comment on, so the value is inert.
       let syntax = getCommentSyntax(file, '')
       if (syntax === null) {
-        const firstLine = await readFirstLine(join(cwd, file)).catch(() => '')
+        const firstLine = await readFirstLine(cwd, file).catch(() => '')
         syntax = getCommentSyntax(file, firstLine)
       }
       result[file] = syntax

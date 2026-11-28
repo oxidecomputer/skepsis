@@ -6,7 +6,7 @@
  * Copyright Oxide Computer Company
  */
 
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -156,5 +156,64 @@ describe('section-aware comments', () => {
     await insertComment(dir, file, 1, line, text)
     const lines = (await readFile(join(dir, file), 'utf-8')).split('\n')
     expect(lines[2]).toBe(expected)
+  })
+
+  it('rejects paths escaping the root via .. or symlinked parent directories', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'skepsis-outside-'))
+    try {
+      await writeFile(
+        join(outside, 'secret.ts'),
+        'const x = 1\n// <review>\n// hi\n// </review>\n',
+      )
+      await mkdir(join(dir, 'nested'), { recursive: true })
+      await symlink(outside, join(dir, 'nested', 'link'))
+      await expect(insertComment(dir, '../outside.ts', 1, 'a', 'b')).rejects.toThrow(
+        'escapes repository root',
+      )
+      await expect(
+        insertComment(dir, 'nested/link/secret.ts', 1, 'const x = 1', 'hi'),
+      ).rejects.toThrow('escapes repository root')
+      await expect(removeComment(dir, 'nested/link/secret.ts', 2)).rejects.toThrow(
+        'escapes repository root',
+      )
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('edits files starting with two dots inside the checkout', async () => {
+    await writeFile(join(dir, '..notes.ts'), 'let x = 1\n')
+    await insertComment(dir, '..notes.ts', 1, 'let x = 1', 'hello')
+    await removeComment(dir, '..notes.ts', 2)
+    expect(await readFile(join(dir, '..notes.ts'), 'utf8')).toBe('let x = 1\n')
+  })
+
+  it('keeps source between two block comments on a review body line', async () => {
+    const source = [
+      '/* <review> */',
+      '/* first */ .price {} /* second */',
+      '/* </review> */',
+    ].join('\n')
+    await writeFile(join(dir, 'mixed.css'), source)
+    await expect(removeComment(dir, 'mixed.css', 1)).rejects.toThrow('not part')
+    expect(await readFile(join(dir, 'mixed.css'), 'utf8')).toBe(source)
+  })
+
+  it('refuses to remove a block containing non-comment lines or changed on disk', async () => {
+    const code = ['// <review>', 'const executable = true', '// </review>'].join('\n')
+    await writeFile(join(dir, 'Mixed.ts'), code)
+    await expect(removeComment(dir, 'Mixed.ts', 1)).rejects.toThrow(
+      'not part of the <review> comment',
+    )
+    expect(await readFile(join(dir, 'Mixed.ts'), 'utf-8')).toBe(code)
+
+    const valid = ['const a = 1', '// <review>', '// actual note', '// </review>'].join(
+      '\n',
+    )
+    await writeFile(join(dir, 'Valid.ts'), valid)
+    await expect(
+      removeComment(dir, 'Valid.ts', 2, ['// <review>', '// stale note', '// </review>']),
+    ).rejects.toThrow('changed on disk')
+    expect(await readFile(join(dir, 'Valid.ts'), 'utf-8')).toBe(valid)
   })
 })
