@@ -91,6 +91,8 @@ export function changedFiles(before: Patch, after: Patch): string[] {
 /** Screen region supporting mouse text selection and soft-wrap line joining. */
 interface Selectable {
   rect: Rect
+  /** True for the diff pane, where a text selection can open an inline comment. */
+  source?: boolean
   columns(x: number, y: number): [number, number] | undefined
   continues(y: number): boolean
 }
@@ -188,6 +190,7 @@ export class App {
 
   key(k: string) {
     if (k === 'ctrl-c') return void (this.quit = 'quit')
+    const selection = this.#selection
     this.#selection = undefined
     if (this.help || this.image) {
       this.help = false
@@ -197,6 +200,7 @@ export class App {
     if (this.picker) return this.#pickerKey(k)
     const v = this.view
     const busy = v.editor || v.prompt || v.pending
+    if (!busy && k === 'c' && selection?.region.source) return this.#commentOn(selection)
     if (!busy && this.focus === 'files' && this.#filesKey(k)) return
     if (!busy && this.focus === 'preview' && this.#previewKey(k)) return
     const out = v.key(k)
@@ -406,6 +410,15 @@ export class App {
     this.effects.redraw()
   }
 
+  /** Opens the inline comment box for the current mouse text selection, which is drawn as selected
+   * while the box is open. */
+  #commentOn(selection: TextSelection) {
+    const cells = this.#selectedCells(this.#last!, selection)
+    const d = this.rects.diff
+    const [[y0, x0], [y1, , x1]] = [cells[0]!, cells.at(-1)!]
+    this.view.openEditor(this.view.textTarget([x0 - d.x, y0 - d.y], [x1 - d.x, y1 - d.y]))
+  }
+
   #copy(text: string) {
     this.effects.copy(text)
     const n = text.split('\n').length
@@ -496,6 +509,7 @@ export class App {
     const r = this.rects.diff
     return {
       rect: r,
+      source: true,
       columns: (x, y) =>
         this.view.textColumns(x - r.x, y - r.y)?.map((c) => c + r.x) as
           | [number, number]
@@ -528,8 +542,7 @@ export class App {
 
   /** Returns `[row, colStart, colEnd]` ranges for the text selection, expanded to include full
    * double-width characters. */
-  #selectedCells(grid: Grid): [number, number, number][] {
-    const s = this.#selection
+  #selectedCells(grid: Grid, s = this.#selection): [number, number, number][] {
     if (!s) return []
     const [a, b] =
       s.anchor[1] < s.focus[1] || (s.anchor[1] === s.focus[1] && s.anchor[0] <= s.focus[0])

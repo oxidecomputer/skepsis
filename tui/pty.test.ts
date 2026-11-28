@@ -45,6 +45,9 @@ const lines = (word: string) =>
 /** Builds a TypeScript file placing `word` at the end of a long block comment. */
 const commented = (word: string) =>
   `/*\n${Array.from({ length: 10 }, (_, i) => ` * comment line ${i}`).join('\n')}\n * ${word}\n */\n`
+/** Encodes a 1-based SGR mouse event for button `b` at 0-based cell `(x, y)`. */
+const mouse = (b: number, x: number, y: number, end = 'M') =>
+  `\x1b[<${b};${x + 1};${y + 1}${end}`
 const status = (screen: string[]) => screen.findLast((l) => l.includes('skepsis ')) ?? ''
 
 // Each test waits through timed pty steps (several seconds per test).
@@ -265,6 +268,37 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
       lines: [1, 1],
       text: 'pasted\nacross lines q',
     })
+  })
+
+  it('c on text dragged over sends its lines, columns, and the text in the prompt', async () => {
+    const out = join(mkdtempSync(join(tmpdir(), 'skepsis-tui-')), 'comments.jsonl')
+    const [rows, cols] = [12, 80]
+    const first = await runPty(small, [['sleep', 0.3]], { rows, cols })
+    const y0 = first.screen.findIndex((l) => l.includes('fn eleven'))
+    const y1 = first.screen.findIndex((l) => l.includes('fn twelve'))
+    const [x0, x1] = [first.screen[y0]!.indexOf('eleven'), first.screen[y1]!.indexOf('lve')]
+    // A press, a drag to the cell before `lve`, and a release.
+    await runPty(
+      small,
+      [
+        ['write', mouse(0, x0, y0) + mouse(32, x1 - 1, y1) + mouse(0, x1 - 1, y1, 'm')],
+        ['sleep', 0.2],
+        ['write', 'cwhy these?\r'],
+        ['sleep', 0.5],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { rows, cols, args: ['--send', `cat >> ${out}`] },
+    )
+    const sent = JSON.parse(readFileSync(out, 'utf8'))
+    expect(sent).toMatchObject({
+      file: 'src/lib.rs',
+      side: 'additions',
+      lines: [10, 11],
+      columns: [3, 6],
+      text: 'why these?',
+    })
+    expect(sent.prompt).toContain('fn ⟦eleven() {}\nfn twe⟧lve() {}')
   })
 
   it('shows a failed send in the comment box, with stderr or else the status and stdout', async () => {

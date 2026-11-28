@@ -19,17 +19,19 @@ import {
   measure,
   panelBoxes,
   panelText,
+  wrapAt,
 } from './draw.ts'
 import { emphasize } from './emphasis.ts'
 import type { Grid, Rect } from './grid.ts'
 import type { PatchMarks } from './marks.ts'
-import { hunkKey, type Patch, type Side } from './patch.ts'
-import { sendInput, type Target } from './payload.ts'
+import { hunkKey, type Line, type Patch, type Side } from './patch.ts'
+import { rawLine, rawOffset, sendInput, shownOffset, type Target } from './payload.ts'
 import { buildRows, gutterWidth, isStop, refOf, type Row, type SourceRef } from './rows.ts'
 import { Screen, type Place } from './screen.ts'
 import { nextMatch, search, type Search } from './search.ts'
 import { TextArea } from './textarea.ts'
 import { colors, style } from './theme.ts'
+import { cellWidth, graphemes, stringWidth } from './width.ts'
 
 export type Outcome =
   | 'quit'
@@ -290,16 +292,97 @@ export class View {
     return t
   }
 
-  openEditor() {
-    const target = this.target()
+  /** Opens the inline comment box for the current line/selection, or for a mouse text selection
+   * (`text` from textTarget) placed under its last line. */
+  openEditor(text?: { target: Target; row: number } | string) {
+    const target = typeof text === 'object' ? text.target : this.target()
     if (!this.canSend) this.message = 'No send command: start with --send <command>'
+    else if (typeof text === 'string') this.message = text
     else if (!target) this.message = 'c comments on lines: put the cursor on a line'
     else {
-      this.screen.cursor = this.screen.selection()[1]
+      this.screen.cursor = text?.row ?? this.screen.selection()[1]
+      // Clear any line selection when commenting on a mouse text selection.
+      if (text) this.screen.anchor = undefined
       this.editor = { area: new TextArea(), target }
       this.#syncEditor()
       this.screen.fit(true)
     }
+  }
+
+  /** Maps view cell `(x, y)` to its panel, source line, the UTF-16 offset and length of the
+   * grapheme there in the tab-expanded line text (length 0 past the text), and the end of that
+   * screen line. */
+  #textAt(x: number, y: number) {
+    const at = this.shown[y]
+    if (!at || at.sub < 0) return undefined
+    const row = this.rows[at.row]!
+    if (row.kind !== 'line') return undefined
+    const boxes = panelBoxes(this.textWidth, this.split)
+    const panel = Math.max(
+      0,
+      boxes.findIndex((b) => x < b.x + b.w),
+    ) as 0 | 1
+    const l = panel ? row.right : row.left
+    if (!l || l.kind === 'note') return undefined
+    const starts = wrapAt(l.text, boxes[panel]!.w - gutterWidth(this.patch, this.split))
+    let offset = starts[at.sub] ?? l.text.length
+    const end = starts[at.sub + 1] ?? l.text.length
+    let col = x - boxes[panel]!.x - gutterWidth(this.patch, this.split)
+    for (const g of graphemes(l.text.slice(offset, end))) {
+      col -= cellWidth(g)
+      if (col < 0) return { row: at.row, panel, l, offset, length: g.length, end }
+      offset += g.length
+    }
+    return { row: at.row, panel, l, offset, length: 0, end }
+  }
+
+  /** Resolves a mouse text selection from `[x0, y0]` to `[x1, y1)` into a comment Target (clamped
+   * to the starting file and side) and its last row, or returns an error message if nothing
+   * selectable is covered. */
+  textTarget(
+    [x0, y0]: [number, number],
+    [x1, y1]: [number, number],
+  ): { target: Target; row: number } | string {
+    const start = this.#textAt(x0, y0)
+    const ref = start && refOf(this.rows[start.row]!, start.panel, this.split)
+    if (!start || !ref)
+      return 'c comments on source lines: the selection starts outside them'
+    const { side } = ref
+    const file = this.rows[start.row]!.file
+    const box = panelBoxes(this.textWidth, this.split)[start.panel]!
+    // Collect lines on the starting side covered by the selection and each line's end offset.
+    const lines: { row: number; l: Line; end: number }[] = []
+    for (let y = y0; y <= y1; y++) {
+      const at = this.#textAt(y === y1 ? x1 - 1 : box.x + box.w - 1, y)
+      const row = this.shown[y] && this.rows[this.shown[y]!.row]
+      if (
+        row &&
+        (row.file !== file || (row.kind === 'hunk' && this.screen.foldedHunks[row.hunk]))
+      )
+        break
+      if (!at || at.panel !== start.panel || !at.l[side]) continue
+      const end = y === y1 ? at.offset + at.length : at.end
+      if (lines.at(-1)?.l === at.l) lines.at(-1)!.end = end
+      else lines.push({ row: at.row, l: at.l, end })
+    }
+    let from = start.offset
+    // If the selection starts at the end of a line, begin on the next line (matching the web UI).
+    if (lines.length > 1 && from >= start.l.text.length) [, from] = [lines.shift(), 0]
+    const [first, last] = [lines[0]!, lines.at(-1)!]
+    const raw = ({ l, row }: (typeof lines)[0]) =>
+      rawLine(this.patch, this.rows[row]!.hunk, l)
+    const tab = this.patch.tabSize
+    const columns: [number, number] = [
+      rawOffset(raw(first), from, tab),
+      rawOffset(raw(last), last.end, tab, true),
+    ]
+    if (first === last && columns[0] >= columns[1])
+      return 'c comments on selected text: the selection has none'
+    const target: Target = { file: ref.file, side, line: first.l[side] }
+    if (last !== first) target.end_line = last.l[side]
+    // Omit column bounds when the selection covers full lines, matching the web UI.
+    if (columns[0] > 0 || columns[1] < raw(last).length) target.columns = columns
+    return { target, row: last.row }
   }
 
   closeEditor() {
@@ -615,6 +698,7 @@ export class View {
             matches: this.search?.ranges.get(i),
             viewed: this.#viewed(row),
           })
+          this.#paintText(grid, r.x, y, row, sub)
         } else {
           this.shown[top + sub] = { row: i, sub: -1 }
           const box = this.editorBox()
@@ -644,6 +728,30 @@ export class View {
       this.#thumb(),
     )
   }
+
+  /** Highlights the active comment's column selection on sub-line `sub` at screen row `y`. */
+  #paintText(grid: Grid, x0: number, y: number, row: Row, sub: number) {
+    const t = this.editor?.target
+    if (!t?.columns || row.kind !== 'line' || row.file !== t.file) return
+    const panel = this.split && t.side === 'new' ? 1 : 0
+    const l = panel ? row.right : row.left
+    const n = l && l.kind !== 'note' ? l[t.side] : 0
+    const last = t.end_line ?? t.line
+    if (!l || !n || n < t.line || n > last) return
+    const raw = rawLine(this.patch, row.hunk, l)
+    const tab = this.patch.tabSize
+    const from = n === t.line ? shownOffset(raw, t.columns[0], tab) : 0
+    const to = n === last ? shownOffset(raw, t.columns[1], tab) : l.text.length
+    const box = panelBoxes(this.textWidth, this.split)[panel]!
+    const starts = wrapAt(l.text, box.w - gutterWidth(this.patch, this.split))
+    const [a, b] = [starts[sub] ?? 0, starts[sub + 1] ?? l.text.length]
+    if (Math.max(from, a) >= Math.min(to, b)) return
+    const x = x0 + box.x + gutterWidth(this.patch, this.split)
+    const cols = (end: number) =>
+      stringWidth(l.text.slice(a, Math.max(a, Math.min(end, b))))
+    grid.paint(x + cols(from), x + cols(to), y, colors.textSelBg)
+  }
+
   /** Maps search-match rows to boolean tick marks along the scrollbar height. */
   #matchMarks() {
     const marks: boolean[] = Array.from({ length: this.body }, () => false)

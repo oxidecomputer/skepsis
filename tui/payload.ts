@@ -15,7 +15,7 @@ import {
   type Change,
   type LineSource,
 } from '../shared/lineContext.ts'
-import type { Patch, Side } from './patch.ts'
+import { expandTabs, type Line, type Patch, type Side } from './patch.ts'
 
 /** Line range targeted by a comment (`line` through `end_line` on one side of a file). */
 export interface Target {
@@ -24,7 +24,33 @@ export interface Target {
   side: Side
   line: number
   end_line?: number
+  /** Start offset in `line` and exclusive end offset in `end_line` for text selections, in UTF-16
+   * code units of the raw (unexpanded) file lines, as the payload's `columns` has them. */
+  columns?: [number, number]
 }
+
+/** Returns line `l` of hunk `h` from the raw patch text without tab expansion. */
+export function rawLine(patch: Patch, h: number, l: Line): string {
+  const hunk = patch.hunks[h]!
+  const i = hunk.lines.indexOf(l)
+  return (patch.text.slice(...hunk.content).split('\n')[i] ?? '')
+    .replace(/\r$/, '')
+    .slice(hunk.columns)
+}
+
+/** Maps a display offset `at` (tabs expanded) back to `raw`. Offsets inside an expanded tab snap to
+ * the tab's start, or to its end when `after` is true. */
+export function rawOffset(raw: string, at: number, tabSize: number, after = false): number {
+  let i = 0
+  while (i < raw.length && expandTabs(raw.slice(0, i + 1), tabSize).length <= at) i++
+  return after && i < raw.length && expandTabs(raw.slice(0, i), tabSize).length < at
+    ? i + 1
+    : i
+}
+
+/** Maps a raw line offset `at` to its offset after tab expansion. */
+export const shownOffset = (raw: string, at: number, tabSize: number) =>
+  expandTabs(raw.slice(0, at), tabSize).length
 
 /** Adapts a file in `patch` into a LineSource (raw, unexpanded lines and hunk change runs) for
  * shared/lineContext.ts. */
@@ -96,7 +122,7 @@ export function sendInput(patch: Patch, target: Target, text: string): SendInput
     file: f.path,
     side,
     lines: [first, last],
-    columns: null,
+    columns: target.columns ?? null,
     code: lineContext(source, side, first, last),
     changes: lineChanges(source, side, first, last),
     blob: blob && !/^0+$/.test(blob) ? blob : null,

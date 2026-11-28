@@ -168,10 +168,12 @@ for output options such as `--stat` or `--context`, and for any other command,
 it has nothing to run again.
 
 `--send` works as it does in the page: `c` opens a comment box on the cursor's
-line or the selected lines, and `enter` sends it, with the same JSON. If the
-command fails, the box stays open with the comment and shows the command's
-stderr, or else its exit status and the end of its stdout. As a pager with
-nothing to run again, the JSON's `diff.command` is `stdin` and
+line, lines selected with `x`, or text selected in the diff with the mouse.
+`enter` sends it with the same JSON, including `columns` and the marked excerpt
+in `prompt` for selected text. While the box is open, the text stays selected.
+If the command fails, the box stays open with the comment and shows the
+command's stderr, or else its exit status and the end of its stdout. As a pager
+with nothing to run again, the JSON's `diff.command` is `stdin` and
 `diff.toWorkingCopy` is false. `--open-cmd` opens the links clicked in the
 Markdown preview, and `--tab-size` applies too. `--host`, `--port`, `--no-open`,
 and `--dev` are for the browser. `--tui` refuses them.
