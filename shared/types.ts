@@ -27,6 +27,10 @@ export interface ThemeResponse {
   theme: ThemeMode
 }
 
+/** Loopback host names. --send requires --host to be one of them, and /api/send
+ *  rejects requests with any other Host header. */
+export const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+
 /** Tab width in columns, and also the default in @pierre/diffs */
 export const DEFAULT_TAB_SIZE = 2
 

@@ -264,9 +264,9 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
     return c.json({ ok: true } satisfies OkResponse)
   })
 
-  // Keep this path valid from source (`server/`) and from the published
-  // bundles (`dist/cli.js`, `dist/lib.js`): all are one directory below the
-  // package root.
+  // import.meta.dirname is `server/` from source and `dist/` in `dist/lib.js`
+  // or the server chunk imported by `dist/cli.js`. Both sit one level below the
+  // package root, so this path works for both.
   const distDir = join(import.meta.dirname, '..', 'dist', 'web')
 
   // No fallback to index.html for other paths: the page's URLs are relative,

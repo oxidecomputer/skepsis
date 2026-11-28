@@ -41,6 +41,20 @@ jobs:
       # Runs against the built UI in dist/web, so this must follow Build
       - name: E2E tests
         run: npm run e2e
-      # Nothing else executes the CLI bundle, so catch broken output here
+      # Nothing else executes the CLI bundle, and --help exits before it loads
+      # the server chunk, so serve a diff from it and fetch the page and API.
       - name: Smoke-test bundle
-        run: node dist/cli.js --help
+        run: |
+          cli=$PWD/dist/cli.js
+          cd "$(mktemp -d)"
+          git init --quiet --initial-branch=main
+          echo a > f.txt && git add f.txt
+          git -c user.name=ci -c user.email=ci@example.com commit --quiet -m init
+          echo b >> f.txt
+          node "$cli" --no-open > out.txt &
+          trap "kill $!" EXIT
+          for _ in $(seq 50); do grep --quiet 'skepsis on' out.txt && break; sleep 0.2; done
+          url=$(grep --only-matching 'http://[^ ]*' out.txt)
+          curl --fail --silent --show-error "${url%%#*}" > /dev/null
+          curl --fail --silent --show-error --header "X-Skepsis-Token: ${url##*token=}" \
+            "${url%%#*}api/diff" | grep --quiet '"f.txt"'

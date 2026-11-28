@@ -8,8 +8,9 @@
 
 import { defineConfig } from 'tsdown'
 
-// Both outputs go directly in dist/, which the server's path to dist/web
-// depends on (see distDir in server/app.ts).
+// Both outputs, and the chunks split from cli.js for its dynamic import of the
+// server, go directly in dist/. The server's path to dist/web depends on this
+// (see distDir in server/app.ts).
 const common = {
   outDir: 'dist',
   clean: false,

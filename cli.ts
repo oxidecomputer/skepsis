@@ -11,10 +11,8 @@ import { spawn } from 'child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
-import { startServer } from './server/main.ts'
-import { LOOPBACK } from './server/gate.ts'
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
-import { DEFAULT_TAB_SIZE } from './shared/types.ts'
+import { DEFAULT_TAB_SIZE, LOOPBACK } from './shared/types.ts'
 import type { DiffArgs } from './shared/types.ts'
 
 function parsePort(value: string): number {
@@ -161,6 +159,10 @@ process.on('SIGINT', () => cleanup())
 process.on('SIGTERM', () => cleanup())
 
 const checkoutRoot = opts.dev ? requireCheckoutRoot() : undefined
+// Imported here, after the early exits (--help, a bad flag, a diff source that
+// fails to resolve), so that they don't load Hono and the rest of the server.
+// oxlint-disable-next-line no-restricted-imports
+const { startServer } = await import('./server/main.ts')
 // In development Vite owns the browser-facing port and proxies API requests
 // to this server, so leave the API on an ephemeral port. In the packaged app
 // the API server also serves the UI and can bind the requested port directly.

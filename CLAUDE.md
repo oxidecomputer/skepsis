@@ -18,11 +18,14 @@ The npm package `@oxide/skepsis` has the CLI as its bin and a library entry
 (`lib.ts`, for applications that mount the review page in their own server)
 as its export. `npm run build` removes `dist/`, builds the frontend into
 `dist/web`, then bundles the CLI and the library with tsdown into
-`dist/cli.js`, `dist/lib.js`, and `dist/lib.d.ts`. Runtime dependencies are
-bundled into both, so the published package has no production dependencies
-and `npx @oxide/skepsis` does not run a build step. `lib.d.ts` must not
-import anything: hono and zod are devDependencies, so their types can't
-appear in the library's API.
+`dist/cli.js`, `dist/lib.js`, and `dist/lib.d.ts`. The CLI build also writes
+two chunks beside `cli.js`: `main-<hash>.js` with the server, which `cli.js`
+imports only when it starts the server, and `types-<hash>.js` with the
+`shared/types.ts` constants that both use. Runtime dependencies are bundled
+into these files, so the published package has no
+production dependencies and `npx @oxide/skepsis` does not run a build step.
+`lib.d.ts` must not import anything: hono and zod are devDependencies, so
+their types can't appear in the library's API.
 
 Every package goes in `devDependencies`, never `dependencies` (use `npm install
 --save-dev`). tsdown bundles whatever the CLI and library import, and vite
@@ -40,12 +43,14 @@ the diff, viewed state, the send payload and the `--send` command, file
 contents, and generated-file detection. It imports only Node built-ins, other
 `core/` modules, and `shared/types.ts`, so importing it loads no packages. An
 oxlint override enforces this. `server/` is the Hono API (`app.ts` builds it,
-`main.ts` serves it for the CLI). `server/comment.ts` and `commentSyntax.ts`
-aren't HTTP code, but they stay out of `core/` because they load
-linguist-languages and Lezer. `src/` is the frontend (`App.tsx` is all of it,
-plus `styles.css`). `shared/` holds types and constants that the rest import.
-`shared/types.ts` has no run-time imports, which oxlint enforces, so importing
-a type or constant from it loads nothing else. The zod request schemas are in
+`main.ts` serves it for the CLI). `cli.ts` imports `server/` only where it
+starts the server, which oxlint enforces, so `--help` and argument errors
+don't load it. `server/comment.ts` and `commentSyntax.ts` aren't HTTP code,
+but they stay out of `core/` because they load linguist-languages and Lezer.
+`src/` is the frontend (`App.tsx` is all of it, plus `styles.css`).
+`shared/` holds types and constants that the rest import. `shared/types.ts`
+has no run-time imports, so importing a type or constant from it loads
+nothing else. The zod request schemas are in
 `shared/schemas.ts`. `e2e/` is Playwright. Unit tests live beside their
 subject as `*.test.ts`, with shared helpers in `testUtil.ts` at the root.
 
