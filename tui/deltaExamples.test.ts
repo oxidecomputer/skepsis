@@ -53,7 +53,11 @@ const counts: Record<string, [number, number]> = {
 }
 
 it('every fixture has its counts listed', () => {
-  expect(readdirSync(dir).toSorted()).toStrictEqual(Object.keys(counts).toSorted())
+  expect(
+    readdirSync(dir)
+      .filter((f) => f.endsWith('.diff'))
+      .toSorted(),
+  ).toStrictEqual(Object.keys(counts).toSorted())
 })
 
 for (const [name, [files, hunks]] of Object.entries(counts)) {
