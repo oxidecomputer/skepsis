@@ -11,7 +11,7 @@
 // added, but removing or changing one is a major version.
 
 import { spawn } from 'node:child_process'
-import type { CodeRun, DiffArgs, SendInput } from '../shared/types.ts'
+import type { CodeRun, DiffArgs, LineChange, SendInput } from '../shared/types.ts'
 import { displayCommand } from './displayCommand.ts'
 
 /** Payload piped to the --send command: the comment plus diff metadata. */
@@ -48,6 +48,7 @@ export function buildPayload(
     lines: input.lines,
     columns: input.columns,
     code: input.code,
+    changes: input.changes,
     blob: input.blob,
     text: input.text,
   }
@@ -87,6 +88,22 @@ function markExcerpt(
   return runs.map(({ lines: range, rows }) => ({ lines: range, text: rows.join('\n') }))
 }
 
+/** `Old line 2`, or `new lines 4–6` */
+const span = (which: string, [a, b]: [number, number]) =>
+  a === b ? `${which} line ${a}` : `${which} lines ${a}–${b}`
+
+const were = ([a, b]: [number, number]) => (a === b ? 'was' : 'were')
+
+/** Formats a change heading such as `Old line 2 became new lines 2–3`. */
+function changeSummary({ deletions, additions, diff }: LineChange) {
+  if (deletions && additions)
+    return `${span('Old', deletions)} became ${span('new', additions)}`
+  // Removed lines with no numbers, as in a merge's combined diff.
+  if (additions && /^-/m.test(diff)) return `Removed lines became ${span('new', additions)}`
+  if (additions) return `${span('New', additions)} ${were(additions)} added`
+  return `${span('Old', deletions!)} ${were(deletions!)} removed`
+}
+
 export function renderPrompt(p: Omit<SendPayload, 'prompt'>): string {
   const command = `\`${p.diff.command}\``
   if (p.file === null) return `Review comment on ${command}:\n\n${p.text}`
@@ -107,7 +124,22 @@ export function renderPrompt(p: Omit<SendPayload, 'prompt'>): string {
     const f = fence(text)
     return `${f}\n${text}\n${f}`
   })
-  return `${head}${on}, in ${ranges.join(' and ')}:\n\n${excerpts.join('\n\n')}\n\n${p.text}`
+  const changes = (p.changes ?? []).map((c) => {
+    // Pure additions on the new side (or pure deletions on the old side) are already shown in
+    // `code`, so repeating the diff block would duplicate the excerpt.
+    const redundant =
+      (p.side === 'additions' && !c.deletions && c.additions && !/^-/m.test(c.diff)) ||
+      (p.side === 'deletions' && c.deletions && !c.additions)
+    if (redundant) return `${changeSummary(c)}.`
+    const f = fence(c.diff)
+    return `${changeSummary(c)}:\n\n${f}diff\n${c.diff}\n${f}`
+  })
+  return [
+    `${head}${on}, in ${ranges.join(' and ')}:`,
+    ...excerpts,
+    ...changes,
+    p.text,
+  ].join('\n\n')
 }
 
 export type SendResult = { ok: true; output: string } | { ok: false; error: string }

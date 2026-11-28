@@ -69,6 +69,15 @@ export interface CodeRun {
   text: string
 }
 
+/** Contiguous run of removed and added lines, with each side's [first, last]
+ *  line numbers (null when empty, such as a pure addition) and a unified
+ *  diff. */
+export interface LineChange {
+  deletions: [number, number] | null
+  additions: [number, number] | null
+  diff: string
+}
+
 /** A comment for the --send command, as the page makes it: where it is and
  *  what it says. The payload the command gets (core/send.ts) adds the diff it
  *  is on. */
@@ -85,6 +94,11 @@ export interface SendInput {
    *  as runs of consecutive lines. More than one where the diff hid lines in
    *  between. */
   code: CodeRun[] | null
+  /** Changes overlapping the commented lines on `side`. Each diff holds the
+   *  full change, or up to 12 lines per side starting two lines before the
+   *  first commented line (with `…` for omitted lines). Null for context-only
+   *  selections. */
+  changes: LineChange[] | null
   /** The blob ID of `side`'s version of the file as the page showed it, the
    *  version `lines` number. Null where the diff has none, such as an added
    *  file's old side or a pure rename. */

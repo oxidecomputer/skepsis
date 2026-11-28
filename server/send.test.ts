@@ -50,6 +50,7 @@ const comment: SendInput = {
   lines: [42, 45],
   columns: null,
   code: [{ lines: [41, 46], text: 'const a = 1\nconst b = 2' }],
+  changes: null,
   blob: 'abc123',
   text: 'why two?',
 }

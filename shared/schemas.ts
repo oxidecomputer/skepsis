@@ -57,6 +57,22 @@ export const sendRequestSchema = z.object({
     )
     .min(1)
     .nullable(),
+  // Optional so older clients that omit `changes` still validate.
+  changes: z
+    .array(
+      z.object({
+        deletions: z
+          .tuple([z.number().int().positive(), z.number().int().positive()])
+          .nullable(),
+        additions: z
+          .tuple([z.number().int().positive(), z.number().int().positive()])
+          .nullable(),
+        diff: z.string(),
+      }),
+    )
+    .min(1)
+    .nullable()
+    .default(null),
   blob: z
     .string()
     .regex(/^[0-9a-f]+$/)

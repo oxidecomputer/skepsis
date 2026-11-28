@@ -243,9 +243,16 @@ The JSON sent to stdin looks like this:
   "lines": [42, 45],
   "columns": null,
   "code": [{ "lines": [41, 46], "text": "const z = 0\nconst a = 1\n…" }],
+  "changes": [
+    {
+      "deletions": [42, 42],
+      "additions": [42, 43],
+      "diff": "-const a = 0\n+const a = 1\n+const b = 2"
+    }
+  ],
   "blob": "9daeafb",
   "text": "why two?",
-  "prompt": "Review comment on src/a.ts, lines 42–45 (new side of `jj diff -r @-`), in lines 41–46:\n\n```\nconst z = 0\nconst a = 1\n…\n```\n\nwhy two?"
+  "prompt": "Review comment on src/a.ts, lines 42–45 (new side of `jj diff -r @-`), in lines 41–46:\n\n```\nconst z = 0\nconst a = 1\n…\n```\n\nOld line 42 became new lines 42–43:\n\n```diff\n-const a = 0\n+const a = 1\n+const b = 2\n```\n\nwhy two?"
 }
 ````
 
@@ -256,7 +263,14 @@ rather than whole lines: where the text starts in the first line and ends
 the text in the excerpt with `⟦` and `⟧`. `code` is an excerpt of that side around the lines
 commented on, in runs of consecutive lines, each with its own first and last
 line. There's more than one run when the lines commented on span lines the
-diff doesn't show. `blob` is the ID of the
+diff doesn't show. `changes` lists the changes among the
+lines commented on, or is null when they are all context lines. Each entry is
+one run of removed and added lines. It has `deletions` and `additions`, each
+the first and last line removed or added, in its own side's numbering, or null
+when that side has none. It also has `diff`, the change as a unified diff,
+which the prompt includes too. Where a side has more than 12 lines, `diff` has
+12 lines of each side, from two lines before the first line commented on, with
+`…` lines for what it leaves out. `blob` is the ID of the
 version of the file those line numbers refer to (old or new, by `side`), or
 null where the diff has none, as for an added file's old side or a pure
 rename. It's the version on the page, which is older than the file on disk if
