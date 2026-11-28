@@ -63,7 +63,7 @@ const program = new Command()
   .addOption(
     new Option(
       '--open-cmd <command>',
-      'shell command that opens the page, given the URL as its last argument',
+      'shell command that opens the page (URL passed as $1, or appended if $1 is omitted)',
     )
       .env('SKEPSIS_OPEN')
       .default('', 'the system opener'),

@@ -78,16 +78,15 @@ examples below.
   to use a free port.
 - skepsis opens the page in a browser when it starts on localhost. Pass
   `--no-open` to skip that, for example when a script starts it in the
-  background: once the server is listening, it prints one line to stdout,
-  `skepsis on <url> (<diff command>)`. The URL ends in `#token=…`, a secret made
-  fresh on each run. The page needs it to talk to the server, so open that URL,
-  not just the host and port. After that, reloads and new tabs on the same
-  address work in that browser; a different browser needs the full URL again.
+  background. Once the server is listening, it prints the URL to stdout. The URL ends in `#token=…`, a secret generated
+  for each run. On the first pageload, the page exchanges the token for a cookie, so reloads and new tabs on the same
+  address work in that browser.
 - To open it some other way, such as in a particular browser or a window of its
   own, pass `--open-cmd <command>` (or set `SKEPSIS_OPEN` in the environment).
-  skepsis runs it with `sh -c`, with the URL appended as the last argument (e.g.
-  `skepsis --open-cmd 'open -a Firefox'`). `--dev` mode ignores it, since Vite
-  opens the page itself.
+  skepsis runs it with `sh -c` and passes the URL as `$1` (or appends it as the
+  last argument if the command doesn't mention `$1`), e.g.
+  `skepsis --open-cmd 'open -na "Google Chrome" --args --app="$1"'`. `--dev` mode
+  ignores `--open-cmd` because Vite opens the page itself.
 - Tabs are two columns wide by default. Pass `--tab-size <columns>` (or set
   `SKEPSIS_TAB_SIZE` in the environment) to change that.
 

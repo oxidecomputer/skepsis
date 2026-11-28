@@ -6,16 +6,21 @@
  * Copyright Oxide Computer Company
  */
 
-/** Builds the command to open `url` using `openCmd` (--open-cmd, receiving the
- *  URL as its last argument) or the platform's default opener. Used by the CLI
- *  for the web UI and by the TUI for clicked links. */
+const USES_ARG = /\$(?:1\b|\{1\})/
+
+/** Builds the command to open `url` using `openCmd` (--open-cmd) or the
+ *  platform's default opener. If `openCmd` references `$1` (or `${1}`), it is
+ *  run as given with the URL as `$1`; otherwise `"$1"` is appended. */
 export function urlOpenCommand(
   url: string,
   openCmd: string | null,
 ): { cmd: string; args: string[] } {
   // "$1" rather than splicing the URL into the command, so the shell never
   // parses it.
-  if (openCmd) return { cmd: 'sh', args: ['-c', `${openCmd} "$1"`, 'sh', url] }
+  if (openCmd) {
+    const script = USES_ARG.test(openCmd) ? openCmd : `${openCmd} "$1"`
+    return { cmd: 'sh', args: ['-c', script, 'sh', url] }
+  }
   switch (process.platform) {
     case 'darwin':
       return { cmd: 'open', args: [url] }
