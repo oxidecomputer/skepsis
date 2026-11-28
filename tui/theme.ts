@@ -39,10 +39,6 @@ const dark = {
   statusBg: 0x161b22,
   statusFg: 0x9ea7b3,
   error: 0xff7b72,
-  link: 0x58a6ff,
-  code: 0xff7b72,
-  quote: 0x8b949e,
-  heading: 0x79c0ff,
 }
 
 // The page's tokens where it has one: --bg-code, --fg, --fg-bright, --fg-muted, --bg-panel,
@@ -70,10 +66,6 @@ const light: typeof dark = {
   statusBg: 0xf5f7f9,
   statusFg: 0x58626c,
   error: 0xc22826,
-  link: 0x0054bd,
-  code: 0xc22826,
-  quote: 0x58626c,
-  heading: 0x0054bd,
 }
 
 /** Active color palette, mutated in place by setTheme so `colors.x` stays current. Derived styles

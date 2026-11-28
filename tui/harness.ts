@@ -13,7 +13,7 @@ import type { SendInput } from '../core/send.ts'
 import { App } from './app.ts'
 import { InputParser } from './input.ts'
 import { PatchMarks } from './marks.ts'
-import { parsePatch } from './patch.ts'
+import { parseDisplayPatch, type WriteCommentInput } from './payload.ts'
 
 export const fixture = (name: string) =>
   readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')
@@ -59,8 +59,10 @@ function bytes(token: string): string {
 export interface Run {
   app: App
   sent: object[]
+  written: WriteCommentInput[]
+  removed: { file: string; line: number }[]
+  preloaded: number
   copied: string[]
-  opened: string[]
   /** Count of asynchronous redraws requested outside input handling. */
   redraws: number
   /** Theme settings passed to saveTheme. */
@@ -79,6 +81,11 @@ export async function open(
     /** Enables comments. A function given here does the sending and resolves to why a send failed,
      * if it did. */
     send?: boolean | ((p: SendInput) => Promise<string | undefined>)
+    /** Enables working-copy comments. A function given here handles inserts and resolves to an
+     * error message on failure. */
+    write?: boolean | ((p: WriteCommentInput) => Promise<string | undefined>)
+    /** Optional handler for resolving `<review>` comments with `R`. */
+    remove?: (file: string, line: number) => Promise<string | undefined>
     graphics?: boolean
     /** Directory whose viewed marks to load, as the pager does. */
     marks?: string
@@ -86,8 +93,10 @@ export async function open(
 ): Promise<Run> {
   const run: Run = {
     sent: [],
+    written: [],
+    removed: [],
+    preloaded: 0,
     copied: [],
-    opened: [],
     redraws: 0,
     themes: [],
     app: undefined as unknown as App,
@@ -104,21 +113,31 @@ export async function open(
   }
   run.app = new App(
     // Use 4-column tabs to match the existing snapshots.
-    parsePatch(patch, 4),
+    await parseDisplayPatch(patch, 4),
     opts.width ?? 80,
     opts.height ?? 16,
     {
       copy: (t) => run.copied.push(t),
-      open: (u) => run.opened.push(u),
       send: async (p) => {
         run.sent.push(p)
         return typeof opts.send === 'function' ? opts.send(p) : undefined
+      },
+      preloadComment: () => void run.preloaded++,
+      writeComment: async (p) => {
+        run.written.push(p)
+        return typeof opts.write === 'function' ? opts.write(p) : undefined
+      },
+      removeComment: async (file, line) => {
+        run.removed.push({ file, line })
+        return opts.remove ? opts.remove(file, line) : undefined
       },
       redraw: () => void run.redraws++,
       refresh: async () => run.refresh?.(),
       saveTheme: async (t) => void run.themes.push(t),
     },
     !!opts.send,
+    process.cwd(),
+    !!opts.write,
   )
   if (opts.graphics) [run.app.graphics, run.app.cell] = [true, [8, 16]]
   run.app.draw() // Match the pager, which draws an initial frame before reading input.

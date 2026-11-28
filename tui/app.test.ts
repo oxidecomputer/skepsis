@@ -12,7 +12,6 @@ import { Grid } from './grid.ts'
 import { fixture, open, shown } from './harness.ts'
 import { Images, picture } from './images.ts'
 import { InputParser } from './input.ts'
-import { layout } from './markdown.ts'
 import { sanitizeTerminalOutput } from './pager.ts'
 import { parsePatch } from './patch.ts'
 import { screenOf } from './pty.ts'
@@ -23,8 +22,6 @@ import { colors } from './theme.ts'
 
 const basic = fixture('basic.patch')
 const unicode = fixture('unicode.patch')
-const markdown = fixture('markdown.patch')
-const links = fixture('links.patch')
 
 it('opens on the first file', async () => {
   expect(await shown(basic, '')).toMatchSnapshot()
@@ -97,7 +94,7 @@ it('a search shows its query, count, and keys at the left of the status row', as
   // Transient messages truncate the file path and then themselves, preserving the search bar.
   await run.type('c')
   expect(status()).toBe(
-    ' skepsis 10/22  ·  /thi  1 of 2 · n N next, previous · esc end  No send command',
+    " skepsis 10/22  ·  /thi  1 of 2 · n N next, previous · esc end  Can't comment:",
   )
   await run.type('/zzz<enter>')
   expect(status()).toMatch(/^ skepsis 10\/22 {2}· {2}\/zzz {2}no matches · n N/)
@@ -344,119 +341,6 @@ it('help lists the keys over the dimmed diff, and a key closes it', async () => 
   expect(run.screen()).toMatchSnapshot()
 })
 
-it('the Markdown preview lays out headings, lists, tables, and code', async () => {
-  const run = await open(markdown, { width: 100, height: 22 })
-  await run.type('m')
-  expect(run.screen()).toMatchSnapshot()
-  run.app.resize(100, 8)
-  await run.type('jj')
-  expect(run.screen()).toMatchSnapshot()
-})
-
-it('m shows an image file in the image view, a Markdown file in the preview, and says why for another', async () => {
-  const image = [
-    'diff --git a/docs/diagram.png b/docs/diagram.png',
-    'new file mode 100644',
-    'index 0000000..fffffff',
-    'Binary files /dev/null and b/docs/diagram.png differ',
-    '',
-  ].join('\n')
-  const run = await open(image + basic, { width: 100, height: 14 })
-  await run.type('m')
-  expect(run.app.image?.name).toBe('docs/diagram.png')
-  expect(run.screen()).toMatchSnapshot()
-  await run.type('j') // any key closes it
-  expect(run.app.image).toBeUndefined()
-  await run.type('nm')
-  expect(run.app.preview).toBeDefined()
-  expect(run.screen()).toContain('src/lib.rs is not a Markdown file.')
-  await run.type('<tab>n')
-  await run.app.busy
-  expect(run.app.preview!.text).not.toContain('is not a Markdown file')
-  await run.type('mm')
-  expect(run.app.preview).toBeUndefined()
-})
-
-it('a list item wrapped to three lines or more shows each of its lines once', () => {
-  const hooks = { code: () => undefined, link: (h: string) => h, image: () => 'img' }
-  const words = 'one two three four five six seven eight nine ten eleven twelve'
-  const lines = layout(`- ${words}`, 16, hooks).map((l) =>
-    l.runs.map((r) => r.text).join(''),
-  )
-  expect(lines.length).toBeGreaterThanOrEqual(3)
-  expect(
-    lines
-      .join(' ')
-      .replace(/[•\s]+/g, ' ')
-      .trim(),
-  ).toBe(words)
-})
-
-it('m on a deleted Markdown file previews its old version, saying it was deleted', async () => {
-  const deleted = [
-    'diff --git a/gone.md b/gone.md',
-    'deleted file mode 100644',
-    'index 4360953..0000000',
-    '--- a/gone.md',
-    '+++ /dev/null',
-    '@@ -1,3 +0,0 @@',
-    '-# Deleted Doc',
-    '-',
-    '-This file was removed.',
-    '',
-  ].join('\n')
-  const run = await open(deleted, { width: 100, height: 12 })
-  await run.type('m')
-  const screen = run.screen()
-  expect(screen).toMatch(/gone\.md was deleted/)
-  expect(screen).toContain('Deleted Doc')
-  expect(screen).toContain('This file was removed.')
-})
-
-it('the image view keeps the labels of images narrower than them apart', async () => {
-  const image = [
-    'diff --git a/dot.png b/dot.png',
-    'index 1111111..2222222 100644',
-    'Binary files a/dot.png and b/dot.png differ',
-    '',
-  ].join('\n')
-  const run = await open(image, { width: 100, height: 14, graphics: true })
-  await run.type('m')
-  // A 1×1 PNG's header: the signature, then the IHDR chunk's length, type, width, and height.
-  const png = new Uint8Array(33)
-  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82])
-  png.set([0, 0, 0, 1, 0, 0, 0, 1], 16)
-  const dot = picture('dot.png', png)
-  run.app.image = {
-    name: 'dot.png',
-    sides: [
-      ['old', dot],
-      ['new', dot],
-    ],
-  }
-  expect(run.screen()).toMatch(/old {2}1×1 +new {2}1×1/)
-})
-
-it('a wrapped link is one link on every row', async () => {
-  const run = await open(links, { width: 90, height: 12 })
-  await run.type('m')
-  expect(run.screen()).toMatchSnapshot()
-  const grid = run.app.draw()
-  const r = run.app.rects.preview!
-  const rows = grid
-    .lines()
-    .map(
-      (l, y) =>
-        [...Array(grid.width).keys()].filter(
-          (x) => x >= r.x && grid.link[y * grid.width + x],
-        ).length,
-    )
-  expect(rows.filter((n) => n).length).toStrictEqual(2)
-  const y = rows.findLastIndex((n) => n)
-  await run.type(`<click ${r.x + 1} ${y}>`)
-  expect(run.opened).toStrictEqual(['https://example.com/jj/config#pager'])
-})
-
 it('text selection copies what was drawn, by display width', async () => {
   const run = await open(unicode, { width: 60, height: 14 })
   const lines = run.screen().split('\n')
@@ -476,16 +360,6 @@ it('text selection over a wrapped line joins it without a newline', async () => 
   await run.type(`<press 15 ${y}><drag 20 ${y + 1}><release 20 ${y + 1}>`)
   expect(run.copied.length).toStrictEqual(1)
   expect(run.copied[0]).not.toMatch(/\n/)
-})
-
-it('text selection in the preview', async () => {
-  const run = await open(markdown, { width: 100, height: 22 })
-  await run.type('m')
-  const r = run.app.rects.preview!
-  const lines = run.screen().split('\n')
-  const y = lines.findIndex((l) => l.slice(r.x).startsWith('Some'))
-  await run.type(`<press ${r.x} ${y}><drag ${r.x + 8} ${y}><release ${r.x + 8} ${y}>`)
-  expect(run.copied).toStrictEqual(['Some bold'])
 })
 
 it('a gutter drag selects lines, and y copies them', async () => {
@@ -601,12 +475,6 @@ it('ctrl-c quits', async () => {
   expect(run.app.quit).toBe('quit')
 })
 
-it('a Markdown table narrowed below a wide character lays out', () => {
-  const md = `| ${'a | '.repeat(10)}\n|${'---|'.repeat(10)}\n| ${'✅ | '.repeat(10)}\n`
-  const hooks = { code: () => undefined, link: (h: string) => h, image: () => 'img' }
-  expect(() => layout(md, 20, hooks)).not.toThrow()
-})
-
 /** Generates numbered hunk context lines from `from` through `to`. */
 const ctx = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => ` line ${from + i}\n`).join('')
@@ -709,23 +577,10 @@ it("the comment box's cursor on a wide character keeps the character whole", () 
   area.insert('界a')
   area.key('home', 40)
   const grid = new Grid(40, 3)
-  drawEditor(grid, 0, 1, 40, 1, { area }, 3)
+  drawEditor(grid, 0, 1, 40, 1, { area, canSend: true, canWrite: false }, 3)
   // Text starts at column 2: both cells of the wide character `界` get the cursor background.
   expect([grid.ch[40 + 2], grid.ch[40 + 3]]).toStrictEqual(['界', ''])
   expect(grid.bg[40 + 3]).toBe(colors.fg)
-})
-
-it('a Markdown link target with control characters is no link', () => {
-  const lines = layout('[x](https://e.com/\x1b\\\x1b]0;owned\x07)', 60, {
-    code: () => undefined,
-    link: (h: string) => h,
-    image: () => 'img',
-  })
-  expect(lines[0]!.runs[0]!.style.link).toBeUndefined()
-  const grid = new Grid(20, 1)
-  let x = 0
-  for (const r of lines[0]!.runs) x = grid.print(x, 0, r.text, r.style)
-  expect(frameBytes(undefined, grid)).not.toContain('owned')
 })
 
 it('two images with the same name and size in bytes are sent as two images', () => {
@@ -750,6 +605,145 @@ it('the file picker and the search prompt draw their cursor where it is in the t
   expect(grid.bg[last * grid.width + grid.text(last).indexOf('/ab') + 2]).toBe(colors.fg)
 })
 
+it('writes working-copy comments on Enter without --send, and preloads on open', async () => {
+  let refreshed = 0
+  const run = await open(basic, { write: true })
+  run.refresh = async () => {
+    refreshed++
+    return undefined
+  }
+  // Cursor starts on header; jj lands on a context line, jjj on a deleted line.
+  await run.type('jjc')
+  expect(run.preloaded).toBe(1)
+  expect(run.screen()).toContain('⏎ comment · alt-⏎ new line · esc cancel')
+  await run.type('looks good<enter>')
+  expect(run.written).toEqual([
+    {
+      file: 'src/lib.rs',
+      afterLine: 1,
+      lineText: 'fn one() {',
+      text: 'looks good',
+      lineCount: 1,
+      quote: undefined,
+    },
+  ])
+  expect(refreshed).toBe(1)
+  // Deleted lines refuse file comments when --send is not configured.
+  await run.type('jc')
+  expect(run.app.view.editor).toBeUndefined()
+  expect(run.app.view.message).toContain('new or context lines')
+})
+
+it('with both --send and working-copy comments, Enter sends and ctrl-s writes', async () => {
+  const run = await open(basic, { send: true, write: true })
+  await run.type('jjc')
+  expect(run.screen()).toContain('⏎ send · ctrl-s write · alt-⏎ new line · esc cancel')
+  await run.type('write this<ctrl-s>')
+  expect(run.written).toHaveLength(1)
+  expect(run.sent).toHaveLength(0)
+  await run.type('csend this<enter>')
+  expect(run.sent).toHaveLength(1)
+  // On a deleted line, only --send is offered.
+  await run.type('jc')
+  expect(run.screen()).toContain('⏎ send · alt-⏎ new line · esc cancel')
+  expect(run.screen()).not.toContain('ctrl-s write')
+})
+
+it('R resolves a <review> comment block from its open tag, body, or close tag', async () => {
+  const withReview = [
+    'diff --git a/a.ts b/a.ts',
+    '--- a/a.ts',
+    '+++ b/a.ts',
+    '@@ -1,2 +1,5 @@',
+    ' const a = 1',
+    '+// <review>',
+    '+// why?',
+    '+// </review>',
+    ' const b = 2',
+    '',
+  ].join('\n')
+  const run = await open(withReview, { write: true })
+  const screen = run.screen()
+  expect(screen).toContain('╭─ Comment ')
+  expect(screen).toContain(' R resolve ─╮')
+  expect(screen).toContain('│ why?')
+  expect(screen).toContain('╰─')
+  // Row 0: file header, 1: hunk header, 2: `const a = 1`, 3: `<review>`, 4: `why?`, 5: `</review>`, 6: `const b = 2`
+  await run.type('jjR')
+  expect(run.removed).toHaveLength(0)
+  expect(run.app.view.message).toContain('R resolves')
+  await run.type('jR') // on <review>
+  await run.type('jR') // on comment body
+  await run.type('jR') // on </review>
+  await run.type('jR') // on const b = 2 (outside block)
+  expect(run.removed).toEqual([
+    { file: 'a.ts', line: 2 },
+    { file: 'a.ts', line: 2 },
+    { file: 'a.ts', line: 2 },
+  ])
+  // In read-only mode, the box still renders without offering R resolve.
+  const ro = await open(withReview, { write: false })
+  expect(ro.screen()).toContain('╭─ Comment ')
+  expect(ro.screen()).not.toContain('R resolve')
+})
+
+it('showGenerated folds and labels generated files without re-folding manually opened ones', async () => {
+  const run = await open(basic)
+  run.app.view.showGenerated(['src/lib.rs'])
+  expect(run.app.view.screen.foldedFiles[0]).toBe(true)
+  expect(run.screen()).toContain('generated ')
+  expect(run.screen()).not.toContain('fn one()')
+  // Unfolding manually with e stays open even if showGenerated runs again (e.g. on refresh).
+  await run.type('e')
+  expect(run.app.view.screen.foldedFiles[0]).toBe(false)
+  run.app.view.showGenerated(['src/lib.rs'])
+  expect(run.app.view.screen.foldedFiles[0]).toBe(false)
+  expect(run.screen()).toContain('fn one()')
+})
+
+it('renders binary PNGs inline with blank lines above and below when graphics are supported', async () => {
+  const diff = [
+    'diff --git a/dot.png b/dot.png',
+    'new file mode 100644',
+    'index 0000000..2222222',
+    'Binary files /dev/null and b/dot.png differ',
+    '',
+  ].join('\n')
+  const png = new Uint8Array(33)
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82])
+  png.set([0, 0, 0, 16, 0, 0, 0, 32], 16) // 16×32 px → 2×2 cells at 8×16 px/cell
+  const dot = picture('dot.png', png)
+
+  const run = await open(diff, { width: 80, height: 10, graphics: true })
+  const { cellsFor } = await import('./images.ts')
+  run.app.view.setImageRenderer({ images: new Images(), cell: [8, 16], cellsFor })
+  run.app.view.setInlineImage(run.app.patch.files[0]!, { new: dot })
+  const lines = run.app.draw().lines()
+  // Row 0: file header, 1: blank line above, 2: 'added' label, 3–4: 2-row image, 5: blank line below.
+  expect(lines[0]).toContain('dot.png')
+  expect(lines[1]!.slice(0, -1).trim()).toBe('')
+  expect(lines[2]).toContain('added')
+  expect(lines[3]).toContain('\u{10EEEE}')
+  expect(lines[4]).toContain('\u{10EEEE}')
+  expect(lines[5]!.slice(0, -1).trim()).toBe('')
+  expect(lines.join('\n')).not.toContain('╭')
+
+  // In split mode, an added image renders on the right side of the divider.
+  const split = await open(diff, { width: 160, height: 10, graphics: true })
+  split.app.view.setImageRenderer({ images: new Images(), cell: [8, 16], cellsFor })
+  split.app.view.setInlineImage(split.app.patch.files[0]!, { new: dot })
+  const splitLines = split.app.draw().lines()
+  const div = splitLines[3]!.indexOf('│')
+  expect(div).toBeGreaterThan(0)
+  expect(splitLines[2]!.indexOf('added')).toBeGreaterThan(div)
+  expect(splitLines[3]!.indexOf('\u{10EEEE}')).toBeGreaterThan(div)
+
+  // Without graphics support, fall back to the regular Binary file note.
+  const noGfx = await open(diff, { width: 80, height: 10, graphics: false })
+  expect(noGfx.screen()).toContain('Binary file')
+  expect(noGfx.screen()).not.toContain('\u{10EEEE}')
+})
+
 it('handles bracketed paste terminators split at every byte boundary and large pastes', () => {
   const end = '\x1b[201~'
   for (let cut = 1; cut < end.length; cut++) {
@@ -767,6 +761,14 @@ it('handles bracketed paste terminators split at every byte boundary and large p
   expect(area.value.length).toBe(150_000)
 })
 
+it('ignores files-panel navigation when the patch is empty after a refresh', async () => {
+  const run = await open(basic)
+  run.app.update(parsePatch(''))
+  await run.type('bjk')
+  expect(run.app.quit).toBeUndefined()
+  expect(run.screen()).toContain('The diff is empty')
+})
+
 it('escapes non-SGR control sequences on non-patch passthrough while preserving SGR and whitespace', () => {
   const colored = '\x1b[1;35mstatus\x1b[0m\tline 1\r\nline 2\n'
   expect(sanitizeTerminalOutput(colored)).toBe(colored)
@@ -776,12 +778,4 @@ it('escapes non-SGR control sequences on non-patch passthrough while preserving 
   expect(out).not.toContain('\x07')
   expect(out).not.toContain('\x9b')
   expect(out).toContain('␛]52;c;aGk=\\x07␛[2J\\x9b31m')
-})
-
-it('ignores files-panel navigation when the patch is empty after a refresh', async () => {
-  const run = await open(basic)
-  run.app.update(parsePatch(''))
-  await run.type('bjk')
-  expect(run.app.quit).toBeUndefined()
-  expect(run.screen()).toContain('The diff is empty')
 })

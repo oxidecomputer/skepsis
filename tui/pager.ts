@@ -9,7 +9,7 @@
 // TUI pager lifecycle: enters raw mode, loads the patch (from stdin or VCS), then runs the
 // full-screen interactive loop until `q` or `Q`.
 import { readFile } from 'node:fs'
-import { urlOpenCommand } from '../core/openCommand.ts'
+import type * as CommentLib from '../core/comment.ts'
 import { buildPayload, oneAtATime, runSend } from '../core/send.ts'
 import { loadTheme, saveTheme } from '../core/settings.ts'
 import { App } from './app.ts'
@@ -17,7 +17,7 @@ import type { Follow } from './follow.ts'
 import type { Upgrades } from './wholeFile.ts'
 import { highlightAll, highlightHunk, langOf, load, pierre } from './highlight.ts'
 import type { TuiOptions } from './main.ts'
-import { parsePatch } from './patch.ts'
+import { parseDisplayPatch } from './payload.ts'
 import { Terminal } from './term.ts'
 
 const { spawn } = process.getBuiltinModule('node:child_process')
@@ -40,6 +40,7 @@ export function sanitizeTerminalOutput(text: string): string {
     return `\\x${m.charCodeAt(0).toString(16).padStart(2, '0')}`
   })
 }
+
 export async function run(opts: TuiOptions, mark: (name: string) => void) {
   mark('imported')
   const term = new Terminal() // raw mode before anything can echo, then the background query
@@ -49,7 +50,12 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   if (langOf('x.rs')) void pierre() // unless colors are off
   const patchText = await readPatch(opts, term)
   mark('read')
-  const patch = parsePatch(patchText, opts.tabSize)
+  const patch = await parseDisplayPatch(
+    patchText,
+    opts.tabSize,
+    opts.cwd,
+    Boolean(opts.diffSource?.toWorkingCopy && !opts.diffSource.interdiff),
+  )
   mark('parsed')
   if (!patch.files.length) {
     await term.asked(ASKED_MS)
@@ -66,6 +72,8 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
    * patch is read, if skepsis can tell. */
   let source = opts.diffSource
   let follow: Follow | undefined
+  let commentMod: Promise<typeof CommentLib> | undefined
+  const loadComment = () => (commentMod ??= import('../core/comment.ts'))
   const send = command
     ? oneAtATime((payload) =>
         runSend(command, payload, { cwd, env: { SKEPSIS_ROOT: cwd } }),
@@ -77,7 +85,6 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     height,
     {
       copy,
-      open,
       send: async (input) => {
         const r = await send!(buildPayload(source, cwd, input))
         if (r.ok) return undefined
@@ -86,6 +93,31 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
         return r.output
           ? `${r.error}\n${r.output.split('\n').slice(-4).join('\n')}`
           : r.error
+      },
+      preloadComment: () => void loadComment(),
+      writeComment: async (input) => {
+        const [{ insertComment }, { repoRoot }] = await Promise.all([
+          loadComment(),
+          import('./wholeFile.ts'),
+        ])
+        await insertComment(
+          repoRoot(cwd),
+          input.file,
+          input.afterLine,
+          input.lineText,
+          input.text,
+          input.lineCount,
+          input.quote,
+        )
+        return undefined
+      },
+      removeComment: async (file, line, expectedLines) => {
+        const [{ removeComment }, { repoRoot }] = await Promise.all([
+          loadComment(),
+          import('./wholeFile.ts'),
+        ])
+        await removeComment(repoRoot(cwd), file, line, expectedLines)
+        return undefined
       },
       redraw: () => redraw?.(),
       refresh: async () => {
@@ -97,6 +129,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     },
     !!send,
     cwd,
+    Boolean(source?.toWorkingCopy && !source.interdiff),
   )
   const view = app.view
   /** Background whole-file highlighter, initialized after the first frame. */
@@ -149,25 +182,30 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   // load viewed marks for cwd (shared with the web UI), start whole-file highlighting, and enable
   // diff polling.
   void (async () => {
-    if (!source) source = (await import('./source.ts')).parentDiff(cwd) ?? null
+    if (!source) {
+      source = (await import('./source.ts')).parentDiff(cwd) ?? null
+      view.canWrite = Boolean(source?.toWorkingCopy && !source.interdiff)
+    }
     mark('source')
-    const { PatchMarks } = await import('./marks.ts')
+    const [{ PatchMarks }, { getGeneratedFiles }] = await Promise.all([
+      import('./marks.ts'),
+      import('../core/generated.ts'),
+    ])
+    const generated = getGeneratedFiles(
+      cwd,
+      patch.files.map((f) => f.path),
+    ).catch(() => [])
     try {
       view.showMarks(await PatchMarks.load(patch, cwd, source?.interdiff))
     } catch (err) {
       view.message = `The viewed marks couldn't be read: ${(err as Error).message}`
     }
+    view.showGenerated(await generated)
     mark('marks')
     redraw!()
     // Start after marks load so viewed (and thus folded) files are deferred until opened.
     const { Upgrades } = await import('./wholeFile.ts')
-    upgrades = new Upgrades(
-      view,
-      cwd,
-      redraw!,
-      mark,
-      Boolean(source?.toWorkingCopy && !source.interdiff),
-    )
+    upgrades = new Upgrades(view, cwd, redraw!, mark, view.canWrite)
     void upgrades.kick()
     if (!source) return
     follow = new (await import('./follow.ts')).Follow(
@@ -198,13 +236,6 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
         .on('error', () => {})
         .stdin!.end(copied)
   }
-}
-
-function open(url: string) {
-  const { cmd, args } = urlOpenCommand(url, null)
-  spawn(cmd, args, { detached: true, stdio: 'ignore' })
-    .on('error', () => {})
-    .unref()
 }
 
 /** Reads the patch from stdin or runs the diff command. On diff failure, restores the terminal,

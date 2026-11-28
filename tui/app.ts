@@ -7,20 +7,20 @@
  */
 
 // Terminal-independent root UI controller. Lays out the files panel, the diff view and its
-// scrollbar, the Markdown preview, the status row, and modal overlays (help, file picker, image
-// viewer) over a dimmed backdrop into a single Grid, and routes input to the focused or hovered
-// pane. Side effects (clipboard, links, comments, refresh) go through Effects. Pending image escape
-// sequences are queued in `out`.
+// scrollbar, the status row, and modal overlays (help, file picker) over a dimmed backdrop into a
+// single Grid, and routes input to the focused or hovered pane. Side effects (clipboard, comments,
+// refresh) go through Effects. Pending image escape sequences are queued in `out`.
+import { match } from 'ts-pattern'
 import { BOLD, Grid, inside, type Rect } from './grid.ts'
 import type * as ImagesLib from './images.ts'
-import type { Images, Picture } from './images.ts'
+import type { Images } from './images.ts'
 import type { SendInput } from '../core/send.ts'
 import type { ThemeMode } from '../shared/types.ts'
 import type { Input } from './input.ts'
 import type { PatchMarks } from './marks.ts'
 import { drawHelp, FileList, helpRect, Picker } from './panels.ts'
-import type { Patch } from './patch.ts'
-import type { Preview } from './preview.ts'
+import type { FileDiff, Patch } from './patch.ts'
+import type { WriteCommentInput } from './payload.ts'
 import { isImage } from './rows.ts'
 import { colors, setTheme, style, theme, themeFor, type ThemeName } from './theme.ts'
 import { View } from './view.ts'
@@ -28,9 +28,20 @@ import { stringWidth } from './width.ts'
 
 export interface Effects {
   copy(text: string): void
-  open(url: string): void
   /** Sends a comment. Resolves to an error message on failure, or undefined on success. */
   send(input: SendInput): Promise<string | undefined>
+  /** Inserts a working-copy `<review>` comment. Resolves to an error message on failure, or
+   * undefined on success. */
+  writeComment?: (input: WriteCommentInput) => Promise<string | undefined>
+  /** Removes a working-copy `<review>` comment starting at `line`. Resolves to an error message
+   * on failure, or undefined on success. */
+  removeComment?: (
+    file: string,
+    line: number,
+    expectedLines?: string[],
+  ) => Promise<string | undefined>
+  /** Preloads the working-copy comment module while the user types. */
+  preloadComment?: () => void
   /** Schedules a redraw after an asynchronous state change (such as comment delivery). */
   redraw(): void
   /** Re-runs the diff for `r` and shows it if it changed. Resolves to an optional status message,
@@ -107,13 +118,9 @@ interface TextSelection {
   focus: [number, number]
 }
 
-type Press = { kind: 'text' | 'lines' | 'scrollbar' | 'preview'; x: number; y: number }
+type Press = { kind: 'text' | 'lines' | 'scrollbar'; x: number; y: number }
 
 const WHEEL = 3
-
-/** Formats an image-viewer column header with side name and pixel dimensions. */
-const imageLabel = (side: string, p: Picture | undefined) =>
-  `${side}${p?.px ? `  ${p.px[0]}×${p.px[1]}` : ''}`
 
 export class App {
   view: View
@@ -127,23 +134,21 @@ export class App {
   /** Saved theme preference and detected terminal background, which `system` follows. */
   themeSetting: ThemeMode = 'system'
   terminalTheme?: ThemeName
-  focus: 'diff' | 'files' | 'preview' = 'diff'
+  focus: 'diff' | 'files' = 'diff'
   files?: FileList
-  preview?: Preview
   picker?: Picker
   help = false
-  image?: { name: string; sides: [string, Picture | undefined][] }
   images?: Images
   /** Pane bounding boxes from the last draw, used for mouse hit-testing. */
-  rects: { diff: Rect; files?: Rect; preview?: Rect; modal?: Rect; list?: Rect } = {
+  rects: { diff: Rect; files?: Rect; modal?: Rect; list?: Rect } = {
     diff: { x: 0, y: 0, w: 0, h: 0 },
   }
-  /** Pending async work triggered by input (preview loading, sending comments, marking). */
+  /** Pending async work triggered by input (inline images, sending comments, marking). */
   busy: Promise<unknown> = Promise.resolve()
   #press?: Press
   #marking: Promise<void> = Promise.resolve()
   /** Reloaded patch deferred until the file picker closes. */
-  #waiting?: { patch: Patch; marks?: PatchMarks }
+  #waiting?: { patch: Patch; marks?: PatchMarks; generated?: string[] }
   /** Floating change-notice lines shown until refreshed with `r` or reverted on disk. */
   notice?: string[]
   #selection?: TextSelection
@@ -158,12 +163,13 @@ export class App {
     effects: Effects,
     canSend: boolean,
     cwd = process.cwd(),
+    canWrite = false,
   ) {
     this.cwd = cwd
     this.width = width
     this.height = height
     this.effects = effects
-    this.view = new View(patch, width, height - 1, canSend)
+    this.view = new View(patch, width, height - 1, canSend, canWrite)
   }
 
   get patch() {
@@ -183,13 +189,17 @@ export class App {
   }
 
   input(e: Input) {
-    if (e.type === 'key') this.key(e.name)
-    else if (e.type === 'paste') {
-      if (this.picker) {
-        this.picker.input.insert(e.text.replace(/\s+/g, ' '))
-        this.picker.filter()
-      } else this.view.paste(e.text)
-    } else if (e.type === 'mouse') this.mouse(e)
+    match(e)
+      .with({ type: 'key' }, ({ name }) => this.key(name))
+      .with({ type: 'paste' }, ({ text }) => {
+        if (this.picker) {
+          this.picker.input.insert(text.replace(/\s+/g, ' '))
+          this.picker.filter()
+        } else this.view.paste(text)
+      })
+      .with({ type: 'mouse' }, (m) => this.mouse(m))
+      .with({ type: 'reply' }, () => {})
+      .exhaustive()
     // Apply any deferred patch reload once the picker has closed.
     this.#update()
   }
@@ -200,9 +210,8 @@ export class App {
     if (k === 'ctrl-c') return void (this.quit = 'quit')
     const selection = this.#selection
     this.#selection = undefined
-    if (this.help || this.image) {
+    if (this.help) {
       this.help = false
-      this.image = undefined
       return
     }
     if (this.picker) return this.#pickerKey(k)
@@ -210,44 +219,52 @@ export class App {
     const busy = v.editor || v.prompt || v.pending
     if (!busy && k === 'c' && selection?.region.source) return this.#commentOn(selection)
     if (!busy && this.focus === 'files' && this.#filesKey(k)) return
-    if (!busy && this.focus === 'preview' && this.#previewKey(k)) return
+    const wasEditing = !!v.editor
     const out = v.key(k)
-    if (out === 'quit' || out === 'quit-keep') this.quit = out
-    else if (out === 'send') this.#later(this.#send())
-    else if (out === 'copy') this.#copy(v.copyText())
-    else if (out === 'files') this.#toggleFiles()
-    else if (out === 'picker') this.#openPicker()
-    else if (out === 'preview') {
-      const f = this.patch.files[v.file]
-      this.#later(f && isImage(f.path) ? this.#showImage() : this.#togglePreview())
-    } else if (out === 'help') this.help = true
-    else if (out === 'theme') this.#toggleTheme()
-    else if (out === 'refresh')
-      this.#later(
-        this.effects.refresh().then(
-          (message) => {
-            if (message) v.message = message
-            this.effects.redraw()
-          },
-          (err: Error) => {
-            v.error = err.message.split('\n')[0]!
-            this.effects.redraw()
-          },
+    if (!wasEditing && v.editor?.canWrite) this.effects.preloadComment?.()
+    if (!out) return
+    match(out)
+      .with('quit', 'quit-keep', (q) => {
+        this.quit = q
+      })
+      .with('send', () => this.#later(this.#send()))
+      .with('write', () => this.#later(this.#writeComment()))
+      .with('resolve', () => this.#later(this.#resolve()))
+      .with('copy', () => this.#copy(v.copyText()))
+      .with('files', () => this.#toggleFiles())
+      .with('picker', () => this.#openPicker())
+      .with('help', () => {
+        this.help = true
+      })
+      .with('theme', () => this.#toggleTheme())
+      .with('refresh', () =>
+        this.#later(
+          this.effects.refresh().then(
+            (message) => {
+              if (message) v.message = message
+              this.effects.redraw()
+            },
+            (err: Error) => {
+              v.error = err.message.split('\n')[0]!
+              this.effects.redraw()
+            },
+          ),
         ),
       )
-    else if (out === 'view-hunk' || out === 'view-file') {
-      // Serialize mark toggles so each reads the cursor left by the previous toggle.
-      const file = out === 'view-file'
-      this.#marking = this.#marking.then(() => this.#toggleViewed(file))
-      this.#later(this.#marking)
-    }
+      .with('view-hunk', 'view-file', (kind) => {
+        // Serialize mark toggles so each reads the cursor left by the previous toggle.
+        const file = kind === 'view-file'
+        this.#marking = this.#marking.then(() => this.#toggleViewed(file))
+        this.#later(this.#marking)
+      })
+      .exhaustive()
   }
 
   /** Replaces the displayed patch and marks, keeping the cursor's line where it is on screen and
    * each fold on what it folds. Items that were viewed and no longer are unfold. Deferred while the
    * file picker is open. */
-  update(patch: Patch, marks?: PatchMarks) {
-    this.#waiting = { patch, marks }
+  update(patch: Patch, marks?: PatchMarks, generated?: string[]) {
+    this.#waiting = { patch, marks, generated }
     this.#update()
   }
 
@@ -260,9 +277,8 @@ export class App {
     v.load(w.patch)
     if (w.marks) v.showMarks(w.marks, was)
     else v.marks = undefined
+    if (w.generated) v.showGenerated(w.generated)
     if (this.files) this.files = new FileList(w.patch)
-    if (this.preview)
-      this.#later(this.preview.show(w.patch, v.file).then(() => this.effects.redraw()))
     this.notice = undefined
     this.effects.redraw()
   }
@@ -320,14 +336,6 @@ export class App {
     return true
   }
 
-  #previewKey(k: string): boolean {
-    if (this.preview!.key(k)) return true
-    if (k === 'tab' || k === 'esc') this.focus = 'diff'
-    else if (k === 'm') this.#later(this.#togglePreview())
-    else return false
-    return true
-  }
-
   #pickerKey(k: string) {
     const p = this.picker!
     const done = p.key(k)
@@ -353,42 +361,30 @@ export class App {
 
   /** Lazily imported images.ts module. */
   #lib?: typeof ImagesLib
+  /** Binary image files whose inline PNG sides have already been kicked off. */
+  #inlineLoaded = new WeakSet<FileDiff>()
   async #imageModule() {
     const m = (this.#lib ??= await import('./images.ts'))
     this.images ??= new m.Images()
     return m
   }
 
-  async #togglePreview() {
-    if (this.preview && this.focus === 'preview') {
-      this.preview = undefined
-      this.focus = 'diff'
-      return this.effects.redraw()
-    }
-    const [{ Preview }] = await Promise.all([import('./preview.ts'), this.#imageModule()])
-    this.preview ??= new Preview(this.images!, this.cwd)
-    await this.preview.show(this.patch, this.view.file)
-    this.focus = 'preview'
-    this.effects.redraw()
-  }
-
-  async #showImage() {
-    const f = this.patch.files[this.view.file]!
-    const { oldPicture, newPicture } = await this.#imageModule()
-    this.image = {
-      name: f.path,
-      sides: [
-        ['old', await oldPicture(f, this.cwd)],
-        ['new', await newPicture(f, this.cwd)],
-      ],
-    }
+  async #loadInlineImage(f: FileDiff) {
+    const { oldPicture, newPicture, cellsFor } = await this.#imageModule()
+    const [old, nu] = await Promise.all([
+      oldPicture(f, this.cwd),
+      newPicture(f, this.cwd, this.view.canWrite),
+    ])
+    if (!this.graphics || !this.cell) return
+    this.view.setImageRenderer({ images: this.images!, cell: this.cell, cellsFor })
+    this.view.setInlineImage(f, { old, new: nu })
     this.effects.redraw()
   }
 
   async #send() {
     const v = this.view
     const e = v.editor!
-    e.sending = true
+    e.submitting = 'send'
     e.error = undefined
     this.effects.redraw()
     let error: string | undefined
@@ -400,7 +396,7 @@ export class App {
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
     }
-    e.sending = false
+    e.submitting = undefined
     if (v.editor !== e) {
       if (error) v.error = `send failed: ${error.split('\n')[0]}`
       else v.message = `sent: ${sent}`
@@ -408,6 +404,59 @@ export class App {
     else {
       v.closeEditor()
       v.message = `sent: ${sent}`
+    }
+    this.effects.redraw()
+  }
+
+  async #writeComment() {
+    const v = this.view
+    const e = v.editor!
+    e.submitting = 'write'
+    e.error = undefined
+    this.effects.redraw()
+    let error: string | undefined
+    let written: { file: string; line: number } | undefined
+    try {
+      const input = v.writeComment()
+      written = { file: input.file, line: input.afterLine }
+      error = await this.effects.writeComment?.(input)
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err)
+    }
+    e.submitting = undefined
+    if (v.editor !== e) {
+      if (error) v.error = `comment failed: ${error.split('\n')[0]}`
+      else v.message = `commented: ${written!.file}:${written!.line}`
+    } else if (error) v.sendFailed(error)
+    else {
+      v.closeEditor()
+      v.message = `commented: ${written!.file}:${written!.line}`
+      await this.effects.refresh().catch(() => {})
+      v.jumpToReviewLine(written!.file, written!.line + 1)
+    }
+    this.effects.redraw()
+  }
+
+  async #resolve() {
+    const v = this.view
+    const target = v.resolveTarget()
+    if (typeof target === 'string') {
+      v.message = target
+      return this.effects.redraw()
+    }
+    try {
+      const error = await this.effects.removeComment?.(
+        target.file,
+        target.line,
+        target.lines,
+      )
+      if (error) v.error = error.split('\n')[0]!
+      else {
+        v.message = `resolved: ${target.file}:${target.line}`
+        await this.effects.refresh().catch(() => {})
+      }
+    } catch (err) {
+      v.error = (err instanceof Error ? err.message : String(err)).split('\n')[0]!
     }
     this.effects.redraw()
   }
@@ -448,6 +497,7 @@ export class App {
     const d = this.rects.diff
     const [[y0, x0], [y1, , x1]] = [cells[0]!, cells.at(-1)!]
     this.view.openEditor(this.view.textTarget([x0 - d.x, y0 - d.y], [x1 - d.x, y1 - d.y]))
+    if (this.view.editor?.canWrite) this.effects.preloadComment?.()
   }
 
   #copy(text: string) {
@@ -460,65 +510,57 @@ export class App {
 
   mouse(e: Extract<Input, { type: 'mouse' }>) {
     const v = this.view
-    const { diff, files, preview, modal, list } = this.rects
+    const { diff, files, modal, list } = this.rects
     const at = (r?: Rect) => !!r && inside(r, e.x, e.y)
-    if (e.kind === 'wheel') {
-      this.#selection = undefined
-      if (this.picker && list) this.picker.list.scroll(e.button * WHEEL)
-      else if (modal) return
-      else if (at(files)) this.files!.scroll(e.button * WHEEL)
-      else if (at(preview)) this.preview!.scroll(e.button * WHEEL)
-      else if (at(diff)) v.screen.scrollBy(e.button * WHEEL)
-      return
-    }
     const p = this.#press
-    if (e.kind === 'down' && e.button === 0) {
-      this.#selection = undefined
-      this.#press = undefined
-      if (modal) return this.#modalClick(e.x, e.y)
-      if (at(files)) {
-        const i = this.files!.at(e.y - files!.y)
-        if (i !== undefined) {
-          this.files!.select(i)
-          v.goToFile(this.files!.file!)
+    match(e.kind)
+      .with('wheel', () => {
+        this.#selection = undefined
+        if (this.picker && list) this.picker.list.scroll(e.button * WHEEL)
+        else if (modal) return
+        else if (at(files)) this.files!.scroll(e.button * WHEEL)
+        else if (at(diff)) v.screen.scrollBy(e.button * WHEEL)
+      })
+      .with('down', () => {
+        if (e.button !== 0) return
+        this.#selection = undefined
+        this.#press = undefined
+        if (modal) return this.#modalClick(e.x, e.y)
+        if (at(files)) {
+          const i = this.files!.at(e.y - files!.y)
+          if (i !== undefined) {
+            this.files!.select(i)
+            v.goToFile(this.files!.file!)
+          }
+          this.focus = 'files'
+        } else if (at(diff)) {
+          this.focus = 'diff'
+          const [x, y] = [e.x - diff.x, e.y - diff.y]
+          if (x === v.textWidth) {
+            this.#press = { kind: 'scrollbar', x, y }
+            return v.scrollTo(y)
+          }
+          if (v.editor) return
+          const overText = !!v.textColumns(x, y)
+          if (v.click(x, y))
+            this.#press = { kind: overText ? 'text' : 'lines', x: e.x, y: e.y }
         }
-        this.focus = 'files'
-      } else if (at(preview)) {
-        this.focus = 'preview'
-        this.#press = { kind: 'preview', x: e.x, y: e.y }
-      } else if (at(diff)) {
-        this.focus = 'diff'
-        const [x, y] = [e.x - diff.x, e.y - diff.y]
-        if (x === v.textWidth) {
-          this.#press = { kind: 'scrollbar', x, y }
-          return v.scrollTo(y)
-        }
-        if (v.editor) return
-        const overText = !!v.textColumns(x, y)
-        if (v.click(x, y))
-          this.#press = { kind: overText ? 'text' : 'lines', x: e.x, y: e.y }
-      }
-    } else if (e.kind === 'drag' && p) {
-      if (p.kind === 'scrollbar') v.scrollTo(e.y - diff.y)
-      else if (p.kind === 'lines') v.drag(e.y - diff.y)
-      else
-        this.#select(
-          p.kind === 'preview' ? this.#previewSelectable() : this.#diffSelectable(),
-          [p.x, p.y],
-          [e.x, e.y],
-        )
-    } else if (e.kind === 'up') {
-      this.#press = undefined
-      const text = this.#selection && this.#selectedText(this.#last!)
-      if (text) this.#copy(text)
-      else if (p?.kind === 'preview' && this.#last) {
-        const url = this.#last.link[e.y * this.#last.width + e.x]
-        if (url) {
-          this.effects.open(url)
-          this.view.message = `opened ${url}`
-        }
-      }
-    }
+      })
+      .with('drag', () => {
+        if (!p) return
+        match(p.kind)
+          .with('scrollbar', () => v.scrollTo(e.y - diff.y))
+          .with('lines', () => v.drag(e.y - diff.y))
+          .with('text', () => this.#select(this.#diffSelectable(), [p.x, p.y], [e.x, e.y]))
+          .exhaustive()
+      })
+      .with('up', () => {
+        this.#press = undefined
+        const text = this.#selection && this.#selectedText(this.#last!)
+        if (text) this.#copy(text)
+      })
+      .with('move', () => {})
+      .exhaustive()
   }
 
   #modalClick(x: number, y: number) {
@@ -532,7 +574,6 @@ export class App {
     } else if (!this.picker || !inside(modal!, x, y)) {
       this.picker = undefined
       this.help = false
-      this.image = undefined
     }
   }
 
@@ -546,15 +587,6 @@ export class App {
           | [number, number]
           | undefined,
       continues: (y) => this.view.continues(y - r.y),
-    }
-  }
-
-  #previewSelectable(): Selectable {
-    const r = this.rects.preview!
-    return {
-      rect: r,
-      columns: () => [r.x, r.x + r.w],
-      continues: (y) => !!this.preview?.continues(y - r.y),
     }
   }
 
@@ -611,11 +643,25 @@ export class App {
     const grid = new Grid(this.width, this.height)
     const body = this.height - 1
     const fw = this.files ? Math.min(36, Math.max(20, Math.floor(this.width / 4))) : 0
-    const pw = this.preview ? Math.floor(this.width * 0.45) : 0
-    const diff = { x: fw, y: 0, w: this.width - fw - pw, h: body }
+    const diff = { x: fw, y: 0, w: this.width - fw, h: body }
     this.rects = { diff }
     if (diff.w !== this.view.width || body !== this.view.height)
       this.view.resize(diff.w, body)
+    if (this.graphics && this.cell) {
+      if (this.#lib && this.images)
+        this.view.setImageRenderer({
+          images: this.images,
+          cell: this.cell,
+          cellsFor: this.#lib.cellsFor,
+        })
+      for (const [i] of this.view.screen.onScreen()) {
+        const f = this.patch.files[this.view.rows[i]!.file]
+        if (f?.binary && isImage(f.path) && !this.#inlineLoaded.has(f)) {
+          this.#inlineLoaded.add(f)
+          this.#later(this.#loadInlineImage(f))
+        }
+      }
+    } else this.view.setImageRenderer(undefined)
     this.view.draw(grid, diff)
     const border = style(colors.gutterFg)
     if (this.files) {
@@ -623,19 +669,6 @@ export class App {
       this.files.select(this.view.file)
       this.files.draw(grid, this.rects.files, colors.hunkBg)
       for (let y = 0; y < body; y++) grid.set(fw - 1, y, '│', border)
-    }
-    if (this.preview) {
-      const x = this.width - pw
-      this.rects.preview = { x: x + 2, y: 0, w: pw - 3, h: body }
-      if (this.preview.file !== this.view.file)
-        this.#later(
-          this.preview.show(this.patch, this.view.file).then(() => this.effects.redraw()),
-        )
-      this.preview.layOut(pw - 3, this.cell, this.graphics)
-      // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
-      grid.fill({ x, y: 0, w: pw, h: body }, style(colors.fg))
-      this.preview.draw(grid, this.rects.preview)
-      for (let y = 0; y < body; y++) grid.set(x, y, '│', border)
     }
     for (const [y, c0, c1] of this.#selectedCells(grid))
       grid.paint(c0, c1, y, colors.textSelBg)
@@ -646,12 +679,11 @@ export class App {
     return grid
   }
 
-  /** Draws the active modal (help, picker, or image viewer) over a dimmed backdrop. */
+  /** Draws the active modal (help or picker) over a dimmed backdrop. */
   #drawModal(grid: Grid) {
     let r: Rect | undefined
     if (this.help) r = helpRect(this.width, this.height)
     else if (this.picker) r = this.picker.rect(this.width, this.height)
-    else if (this.image) r = this.#imageRect()
     if (!r) return
     this.rects.modal = r
     grid.dim(r)
@@ -659,82 +691,7 @@ export class App {
     else if (this.picker) {
       this.picker.draw(grid, r)
       this.rects.list = this.picker.listRect(r)
-    } else this.#drawImage(grid, r)
-  }
-
-  /** Computes `[imageCols, imageRows, columnWidth]` for each side of the image modal, each image at
-   * its own size or scaled down to fit, widening the column when the header label is wider than the
-   * image. */
-  #imageSizes(): [number, number, number][] {
-    const n = this.image!.sides.length
-    const colW = Math.floor((Math.min(this.width - 4, 160) - 2 - (n - 1) * 2) / n)
-    return this.image!.sides.map(([label, p]) => {
-      const [cols, rows] =
-        p?.px && this.graphics && this.cell
-          ? this.#lib!.cellsFor(p.px, this.cell, colW, this.height - 8)
-          : [Math.min(colW, 40), 1]
-      return [cols, rows, Math.max(cols, stringWidth(imageLabel(label, p)))]
-    })
-  }
-
-  #imageRect(): Rect {
-    const sizes = this.#imageSizes()
-    const w = Math.max(
-      40,
-      sizes.reduce((s, [, , c]) => s + c, 0) + 2 * (sizes.length - 1) + 4,
-    )
-    const h = Math.max(...sizes.map(([, r]) => r)) + 4
-    return {
-      x: Math.floor((this.width - Math.min(w, this.width)) / 2),
-      y: Math.max(0, Math.floor((this.height - h) / 2)),
-      w: Math.min(w, this.width),
-      h: Math.min(h, this.height),
     }
-  }
-
-  #drawImage(grid: Grid, r: Rect) {
-    grid.frame(
-      r,
-      style(colors.fg, colors.hunkBg),
-      style(colors.hunkFg, colors.hunkBg),
-      this.image!.name,
-      'any key closes',
-    )
-    const sizes = this.#imageSizes()
-    let x = r.x + 2
-    this.image!.sides.forEach(([label, p], i) => {
-      const [cols, rows, w] = sizes[i]!
-      const fg = label === 'old' ? colors.delFg : colors.addFg
-      grid.print(x, r.y + 1, imageLabel(label, p), style(fg, colors.hunkBg), r.x + r.w - 1)
-      if (!p)
-        grid.print(
-          x,
-          r.y + 2,
-          'not found',
-          style(colors.muted, colors.hunkBg),
-          r.x + r.w - 1,
-        )
-      else if (this.graphics && this.cell && p.px)
-        this.images!.draw(
-          grid,
-          this.images!.place(p, cols, rows),
-          x,
-          r.y + 2,
-          cols,
-          0,
-          Math.min(rows, r.h - 3),
-          colors.hunkBg,
-        )
-      else
-        grid.print(
-          x,
-          r.y + 2,
-          this.#lib!.describe(p),
-          style(colors.muted, colors.hunkBg),
-          x + cols,
-        )
-      x += w + 2
-    })
   }
 
   /** Draws the floating on-disk change notice at the bottom-right of the diff, moving it to the

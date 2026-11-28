@@ -119,11 +119,12 @@
                   "!../core/*",
                   "!../shared/types.ts",
                   "!../shared/lineContext.ts",
+                  "!../shared/reviewComments.ts",
                   "!@pierre/highlights/*",
                   "!@pierre/highlights/*/*",
                   "!../node_modules/@pierre/highlights/dist/languages.js",
-                  "!marked",
-                  "!get-east-asian-width"
+                  "!get-east-asian-width",
+                  "!ts-pattern"
                 ],
                 "message": "tui/ may import only node: built-ins, tui/, core/, shared/types.ts and lineContext.ts, and the packages it bundles."
               }

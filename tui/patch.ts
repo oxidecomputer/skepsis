@@ -8,6 +8,7 @@
 
 // Lightweight git patch parser: `diff --git` starts a file, `@@` starts a hunk, and old/new line
 // numbers are counted from hunk headers. Line pairing and word diffs live in emphasis.ts.
+import type { CommentSyntax } from '../shared/reviewComments.ts'
 import { diffGitPaths, unquote } from '../core/gitPaths.ts'
 import { DEFAULT_TAB_SIZE } from '../shared/types.ts'
 import { stringWidth } from './width.ts'
@@ -43,6 +44,7 @@ export interface Hunk {
 }
 
 export interface FileDiff {
+  reviewSyntaxes?: CommentSyntax[]
   path: string
   /** `old → new` for a rename, else the path. */
   label: string
@@ -91,7 +93,7 @@ const ANSI = /\x1b\[[0-9;:]*m/g
 
 export function parsePatch(text: string, tabSize = DEFAULT_TAB_SIZE): Patch {
   const source = text.includes('\x1b[') ? text.replace(ANSI, '') : text
-  const patch: Patch = { text: source, files: [], hunks: [], tabSize, digits: 5 }
+  const patch: Patch = { text: source, files: [], hunks: [], tabSize, digits: 4 }
   let most = 0
   let file: FileDiff | undefined
   let hunk: Hunk | undefined
@@ -213,7 +215,7 @@ export function parsePatch(text: string, tabSize = DEFAULT_TAB_SIZE): Patch {
     file.label = file.oldPath !== file.path ? `${file.oldPath} → ${file.path}` : file.path
   }
   if (outside.length) patch.after = outside
-  patch.digits = Math.max(5, String(most).length)
+  patch.digits = Math.max(4, String(most).length)
   return patch
 }
 

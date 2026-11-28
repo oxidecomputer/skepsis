@@ -48,9 +48,7 @@ export function buildRows(patch: Patch, split: boolean): Row[] {
         kind: 'note',
         file,
         hunk: -1,
-        text: isImage(f.path)
-          ? 'Binary file: an image. m shows the old and new versions.'
-          : 'Binary file',
+        text: 'Binary file',
       })
     else if (!f.hunks.length)
       for (const text of f.modes ?? []) rows.push({ kind: 'note', file, hunk: -1, text })

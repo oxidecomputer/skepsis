@@ -15,7 +15,6 @@ import { parsePatch } from './patch.ts'
 import { colors, setTheme, theme, themeFor, themeOf } from './theme.ts'
 
 const basic = fixture('basic.patch')
-const markdown = fixture('markdown.patch')
 
 afterEach(() => setTheme('dark'))
 
@@ -92,14 +91,6 @@ it('t from a light terminal saves dark, and back follows the terminal again', as
   await run.type('tt')
   expect(run.themes).toStrictEqual(['dark', 'system'])
   expect(theme).toBe('light')
-})
-
-it('lays the Markdown preview out again in the other theme', async () => {
-  const run = await open(markdown, { width: 120, height: 30 })
-  await run.type('m')
-  allOf(run.app.draw(), 'dark')
-  await run.type('<tab>t')
-  allOf(run.app.draw(), 'light')
 })
 
 it('colors a hunk again in the other theme', async () => {

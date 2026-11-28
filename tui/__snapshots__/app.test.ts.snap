@@ -1,23 +1,23 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`G goes to the bottom and gg to the top 1`] = `
-"           2 +New text.                                                        │
+"         2 +New text.                                                          │
                                                                                │
  notes.txt                                                                     │
  @@ -0,0 +1,3 @@                                                               │
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-▌          3 +third                                                            ┃
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+▌        3 +third                                                              ┃
  skepsis 22/22  ·  notes.txt:3 (new)"
 `;
 
 exports[`G goes to the bottom and gg to the top 2`] = `
 "▌src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            │
-           2 +    2                                                            │
-     3     3  }                                                                │
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              │
+         2 +    2                                                              │
+    3    3  }                                                                  │
  @@ -10,3 +10,4 @@ fn ten() {                                                  │
  skepsis 1/22  ·  src/lib.rs"
 `;
@@ -25,17 +25,17 @@ exports[`G goes to the bottom and gg to the top 2`] = `
 exports[`a failed send shows why in the comment box, which keeps the comment 1`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-▌    1     1  fn one() {                                                       ┃
- ╭─ New comment ──────────────────────────────────────────────────────────────╮┃
- │ hello                                                                      │┃
- │ boom                                                                       │┃
- ╰───────────────────────────────────── ⏎ send · alt-⏎ new line · esc cancel ─╯│
-     2       -    1                                                            │
-           2 +    2                                                            │
-     3     3  }                                                                │
+▌   1    1  fn one() {                                                         ┃
+            ╭─ New comment · line 1 ─────────────────────────────────────────╮ ┃
+            │ hello                                                          │ ┃
+            │ boom                                                           │ ┃
+            ╰───────────────────────── ⏎ send · alt-⏎ new line · esc cancel ─╯ │
+    2      -    1                                                              │
+         2 +    2                                                              │
+    3    3  }                                                                  │
  @@ -10,3 +10,4 @@ fn ten() {                                                  │
-    10    10  fn eleven() {}                                                   │
-          11 +fn twelve() {}                                                   │
+   10   10  fn eleven() {}                                                     │
+        11 +fn twelve() {}                                                     │
  skepsis 3/22  ·  src/lib.rs:1 (new)"
 `;
 
@@ -50,40 +50,25 @@ exports[`a mode change, and an empty file added, show their mode lines 1`] = `
  skepsis 1/6  ·  run.sh"
 `;
 
-exports[`a wrapped link is one link on every row 1`] = `
-"▌docs/links.md                                   ┃│ Links
- @@ -0,0 +1,5 @@                                 ┃│
-           1 +# Links                            ┃│ Read the guide to configuring a pager
-           2 +                                   ┃│ for jj first.
-           3 +Read [the guide to configuring a pa┃│
-              ger for jj](https://example.com/jj/┃│ │ A quote with emphasis in it.
-              config#pager) first.               ┃│
-           4 +                                   ┃│
-           5 +> A quote with *emphasis* in it.   ┃│
-                                                 ┃│
-                                                 ┃│
- skepsis 1/7  ·  docs/links.md"
-`;
-
 exports[`cuts a long error at five lines, and gives the message of a send that throws 1`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-▌    1     1  fn one() {                                                       ┃
- ╭─ New comment ──────────────────────────────────────────────────────────────╮┃
- │ hello                                                                      │┃
- │ line 1 line 1 line 1 line 1 line 1 line 1 line 1 line 1 line 1 line 1 lin  │┃
- │ e 1 line 1                                                                 │┃
- │ line 2 line 2 line 2 line 2 line 2 line 2 line 2 line 2 line 2 line 2 lin  │┃
- │ e 2 line 2                                                                 │┃
- │ line 3 line 3 line 3 line 3 line 3 line 3 line 3 line 3 line 3 line 3 l …  │┃
- ╰───────────────────────────────────── ⏎ send · alt-⏎ new line · esc cancel ─╯│
-     2       -    1                                                            │
-           2 +    2                                                            │
-     3     3  }                                                                │
+▌   1    1  fn one() {                                                         ┃
+            ╭─ New comment · line 1 ─────────────────────────────────────────╮ ┃
+            │ hello                                                          │ ┃
+            │ line 1 line 1 line 1 line 1 line 1 line 1 line 1 line 1 line   │ ┃
+            │ 1 line 1 line 1 line 1                                         │ ┃
+            │ line 2 line 2 line 2 line 2 line 2 line 2 line 2 line 2 line   │ ┃
+            │ 2 line 2 line 2 line 2                                         │ ┃
+            │ line 3 line 3 line 3 line 3 line 3 line 3 line 3 line 3 lin …  │ ┃
+            ╰───────────────────────── ⏎ send · alt-⏎ new line · esc cancel ─╯ │
+    2      -    1                                                              │
+         2 +    2                                                              │
+    3    3  }                                                                  │
  @@ -10,3 +10,4 @@ fn ten() {                                                  │
-    10    10  fn eleven() {}                                                   │
-          11 +fn twelve() {}                                                   │
-    11    12  fn thirteen() {}                                                 │
+   10   10  fn eleven() {}                                                     │
+        11 +fn twelve() {}                                                     │
+   11   12  fn thirteen() {}                                                   │
                                                                                │
  skepsis 3/22  ·  src/lib.rs:1 (new)"
 `;
@@ -91,26 +76,26 @@ exports[`cuts a long error at five lines, and gives the message of a send that t
 exports[`help lists the keys over the dimmed diff, and a key closes it 1`] = `
 "▌src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2 ╭─ Keys ─────────────────────────────────────────────────────────╮      ┃
-       │ j k, J K, n p      next or previous line, hunk, file           │      ┃
-     3 │ d u, space pgup    half a page or a page, down or up           │      ┃
- @@ -10│ gg G               first or last row                           │      ┃
-    10 │ v, V               mark the file, the hunk, viewed or not      │      ┃
-       │ tab, e, E          fold the hunk, the file, every file         │      ┃
-    11 │ s                  side by side                                │      ┃
-       │ b, ctrl-p          files panel, go to a file by name           │      ┃
- README│ /, n N, esc        search, next or previous match, end it      │      ┃
- @@ -1,│ c                  comment (--send), on selected text too      │      ┃
-     1 │ r                  run the diff again and show it              │      ┃
-     2 │ x then j k, drag   select lines; a drag over text copies it    │      ┃
-       │ y                  copy the selected lines, or the cursor's    │      ┃
-       │ m                  preview the cursor's Markdown or image file │      ┃
- notes.│ t                  light or dark theme                         │      ┃
- @@ -0,│ ?, q, Q            this help, quit, quit leaving the screen    │      ┃
-       ╰──────────────────────────────────────────────── any key closes ╯      ┃
-           2 +second                                                           ┃
-           3 +third                                                            ┃
+    1    1  fn one() {                                                         ┃
+    2      ╭─ Keys ────────────────────────────────────────────────╮           ┃
+         2 │ j k, J K, n p      next/prev line, hunk, file         │           ┃
+    3    3 │ d u, space pgup    half-page, full-page down or up    │           ┃
+ @@ -10,3 +│ gg G               top or bottom                      │           ┃
+   10   10 │ v, V               mark file, hunk viewed             │           ┃
+        11 │ tab, e, E          fold hunk, file, all files         │           ┃
+   11   12 │ s                  toggle side-by-side                │           ┃
+           │ b, ctrl-p          files panel, go to file            │           ┃
+ README.md │ /, n N, esc        search, next/prev match, clear     │           ┃
+ @@ -1,2 +1│ c                  comment on lines or selected text  │           ┃
+    1    1 │ R                  resolve <review> comment at cursor │           ┃
+    2      │ r                  refresh diff                       │           ┃
+         2 │ x then j k, drag   select lines, drag text to copy    │           ┃
+           │ y                  copy selected or current line      │           ┃
+ notes.txt │ t                  toggle light or dark theme         │           ┃
+ @@ -0,0 +1│ ?, q, Q            help, quit, quit keeping screen    │           ┃
+         1 ╰─────────────────────────────────────── any key closes ╯           ┃
+         2 +second                                                             ┃
+         3 +third                                                              ┃
                                                                                ┃
  skepsis 1/22  ·  src/lib.rs"
 `;
@@ -118,26 +103,26 @@ exports[`help lists the keys over the dimmed diff, and a key closes it 1`] = `
 exports[`help lists the keys over the dimmed diff, and a key closes it 2`] = `
 "▌src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-    11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+   11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
  README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ┃
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ┃
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     ┃
  @@ -0,0 +1,3 @@                                                               ┃
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-           3 +third                                                            ┃
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+         3 +third                                                              ┃
                                                                                ┃
  skepsis 1/22  ·  src/lib.rs"
 `;
@@ -145,74 +130,57 @@ exports[`help lists the keys over the dimmed diff, and a key closes it 2`] = `
 exports[`j and k move by row, skipping blank rows 1`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-    11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+   11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
 ▌README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
-     1     1  # Title                                                          │
-     2       -Old text.                                                        │
+    1    1  # Title                                                            │
+    2      -Old text.                                                          │
  skepsis 12/22  ·  README.md"
-`;
-
-exports[`m shows an image file in the image view, a Markdown file in the preview, and says why for another 1`] = `
-"▌docs/diagram.png                                                                                  ┃
- Binary file: an image. m shows the old and new versions.                                          ┃
-                                                                                                   ┃
- src/lib.rs                                                                                        ┃
- @@ -1,╭─ docs/diagram.png ─────────────────────────────────────────────────────────────────╮      ┃
-     1 │ old                                       new                                      │      ┃
-     2 │ not found                                 not found                                │      ┃
-       │                                                                                    │      │
-     3 ╰──────────────────────────────────────────────────────────────────── any key closes ╯      │
- @@ -10,3 +10,4 @@ fn ten() {                                                                      │
-    10    10  fn eleven() {}                                                                       │
-          11 +fn twelve() {}                                                                       │
-    11    12  fn thirteen() {}                                                                     │
- skepsis 1/25  ·  docs/diagram.png"
 `;
 
 exports[`opens on the first file 1`] = `
 "▌src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-    11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+   11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
  README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
-     1     1  # Title                                                          │
-     2       -Old text.                                                        │
+    1    1  # Title                                                            │
+    2      -Old text.                                                          │
  skepsis 1/22  ·  src/lib.rs"
 `;
 
 exports[`scrolls by half a page and by wheel 1`] = `
-"▌    2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+"▌   2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   │
-          11 +fn twelve() {}                                                   │
-    11    12  fn thirteen() {}                                                 │
+   10   10  fn eleven() {}                                                     │
+        11 +fn twelve() {}                                                     │
+   11   12  fn thirteen() {}                                                   │
  skepsis 4/22  ·  src/lib.rs:2 (old)"
 `;
 
 exports[`scrolls by half a page and by wheel 2`] = `
 "▌@@ -10,3 +10,4 @@ fn ten() {                                                  │
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-    11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+   11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
  README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
@@ -222,38 +190,38 @@ exports[`scrolls by half a page and by wheel 2`] = `
 exports[`searches as typed, and n goes to the next match 1`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ▐
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-▌   11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+▌  11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
  README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
-     1     1  # Title                                                          │
-     2       -Old text.                                                        ▐
+    1    1  # Title                                                            │
+    2      -Old text.                                                          ▐
  skepsis 10/22  ·  /thi"
 `;
 
 exports[`searches as typed, and n goes to the next match 2`] = `
-"    10    10  fn eleven() {}                                                   │
-          11 +fn twelve() {}                                                   │
-    11    12  fn thirteen() {}                                                 │
+"   10   10  fn eleven() {}                                                     │
+        11 +fn twelve() {}                                                     │
+   11   12  fn thirteen() {}                                                   │
                                                                                │
  README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ▐
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ▐
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     ┃
  @@ -0,0 +1,3 @@                                                               ┃
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-▌          3 +third                                                            ▐
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+▌        3 +third                                                              ▐
  skepsis 22/22  ·  /thi  2 of 2 · n N next, previous · esc end  ·  notes.txt:3 ("
 `;
 
@@ -262,37 +230,37 @@ exports[`searches as typed, and n goes to the next match 3`] = `" skepsis 22/22 
 exports[`side by side pairs removed and added lines 1`] = `
 "▌src/lib.rs                                                                              ┃
  @@ -1,4 +1,4 @@                                                                         ┃
-     1  fn one() {                          │    1  fn one() {                           ┃
-     2 -    1                               │                                            ┃
-                                            │    2 +    2                                ┃
-     3  }                                   │    3  }                                    ┃
+    1  fn one() {                           │   1  fn one() {                            ┃
+    2 -    1                                │                                            ┃
+                                            │   2 +    2                                 ┃
+    3  }                                    │   3  }                                     ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                            ┃
-    10  fn eleven() {}                      │   10  fn eleven() {}                       ┃
-                                            │   11 +fn twelve() {}                       ┃
-    11  fn thirteen() {}                    │   12  fn thirteen() {}                     ┃
+   10  fn eleven() {}                       │  10  fn eleven() {}                        ┃
+                                            │  11 +fn twelve() {}                        ┃
+   11  fn thirteen() {}                     │  12  fn thirteen() {}                      ┃
                                                                                          ┃
  README.md                                                                               │
  @@ -1,2 +1,2 @@                                                                         │
-     1  # Title                             │    1  # Title                              │
-     2 -Old text.                           │    2 +New text.                            │
+    1  # Title                              │   1  # Title                               │
+    2 -Old text.                            │   2 +New text.                             │
  skepsis 1/21  ·  src/lib.rs  ·  side by side"
 `;
 
 exports[`side by side pairs removed and added lines 2`] = `
 "▌unicode.txt                                                         ┃
  @@ -1,6 +1,6 @@                                                     ┃
-     1  ascii|                    │    1  ascii|                     ┃
-     2 -中文字符|                 │                                  ┃
-                                  │    2 +中文字符和|                ┃
-     3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|        │    3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|         ┃
-     4 -café ñ ä|                 │    4 +café ñ ö|                  ┃
-     5 -    one tab|              │                                  ┃
-                                  │    5 +    two     tabs|          ┃
-     6  全角全角全角全角全角全角全│    6  全角全角全角全角全角全角全 ┃
-        角全角全角全角全角全角全角│       角全角全角全角全角全角全角 ┃
-        全角全角全角全角全角全角全│       全角全角全角全角全角全角全 ┃
-        角全角全角全角全角全角全角│       角全角全角全角全角全角全角 ┃
-        全角全角全角全角|         │       全角全角全角全角|          ┃
+    1  ascii|                     │   1  ascii|                      ┃
+    2 -中文字符|                  │                                  ┃
+                                  │   2 +中文字符和|                 ┃
+    3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|         │   3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|          ┃
+    4 -café ñ ä|                  │   4 +café ñ ö|                   ┃
+    5 -    one tab|               │                                  ┃
+                                  │   5 +    two     tabs|           ┃
+    6  全角全角全角全角全角全角全 │   6  全角全角全角全角全角全角全角┃
+       角全角全角全角全角全角全角 │      全角全角全角全角全角全角全角┃
+       全角全角全角全角全角全角全 │      全角全角全角全角全角全角全角┃
+       角全角全角全角全角全角全角 │      全角全角全角全角全角全角全角┃
+       全角全角全角全角|          │      全角全角|                   ┃
                                                                      ┃
  skepsis 1/10  ·  unicode.txt  ·  side by side"
 `;
@@ -301,15 +269,15 @@ exports[`tab folds the hunk, e the file, and E every file 1`] = `
 " src/lib.rs                                                                    ┃
 ▌@@ -1,4 +1,4 @@                                                               ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-    11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+   11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
  README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ┃
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ┃
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     │
  @@ -0,0 +1,3 @@                                                               │
@@ -321,15 +289,15 @@ exports[`tab folds the hunk, e the file, and E every file 2`] = `
                                                                                ┃
  README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ┃
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ┃
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     ┃
  @@ -0,0 +1,3 @@                                                               ┃
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-           3 +third                                                            ┃
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+         3 +third                                                              ┃
                                                                                ┃
                                                                                ┃
  skepsis 1/22  ·  src/lib.rs"
@@ -357,105 +325,69 @@ exports[`tab folds the hunk, e the file, and E every file 3`] = `
 exports[`text selection copies what was drawn, by display width 1`] = `
 " unicode.txt                                               ┃
  @@ -1,6 +1,6 @@                                           ┃
-     1     1  ascii|                                       ┃
-     2       -中文字符|                                    ┃
-▌          2 +中文字符和|                                  ┃
-     3     3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|                           ┃
-     4       -café ñ ä|                                    ┃
-           4 +café ñ ö|                                    ┃
-     5       -    one tab|                                 ┃
-           5 +    two     tabs|                            ┃
-     6     6  全角全角全角全角全角全角全角全角全角全角全角 ┃
-              全角全角全角全角全角全角全角全角全角全角全角 ┃
-              全角全角全角全角全角全角全角全角|            ┃
+    1    1  ascii|                                         ┃
+    2      -中文字符|                                      ┃
+▌        2 +中文字符和|                                    ┃
+    3    3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|                             ┃
+    4      -café ñ ä|                                      ┃
+         4 +café ñ ö|                                      ┃
+    5      -    one tab|                                   ┃
+         5 +    two     tabs|                              ┃
+    6    6  全角全角全角全角全角全角全角全角全角全角全角全 ┃
+            角全角全角全角全角全角全角全角全角全角全角全角 ┃
+            全角全角全角全角全角全角全角|                  ┃
  skepsis 5/11  ·  unicode.txt:2 (new)"
 `;
 
-exports[`the Markdown preview lays out headings, lists, tables, and code 1`] = `
-"▌docs/not-on-disk.md                                  ┃│ Preview heading
- @@ -0,0 +1,16 @@                                     ┃│
-           1 +# Preview heading                       ┃│ Some bold text and code.
-           2 +                                        ┃│
-           3 +Some **bold** text and \`code\`.          ┃│ • first item
-           4 +                                        ┃│ • second item
-           5 +- first item                            ┃│
-           6 +- second item                           ┃│ Key │ Does
-           7 +                                        ┃│ ────┼──────
-           8 +| Key | Does |                          ┃│ f   │ files
-           9 +|-----|------|                          ┃│
-          10 +| \`f\` | files |                         ┃│  fn main() {
-          11 +                                        ┃│      println!("hi");
-          12 +\`\`\`rust                                 ┃│  }
-          13 +fn main() {                             ┃│
-          14 +    println!("hi");                     ┃│
-          15 +}                                       ┃│
-          16 +\`\`\`                                     ┃│
-                                                      ┃│
-                                                      ┃│
-                                                      ┃│
- skepsis 1/18  ·  docs/not-on-disk.md"
-`;
-
-exports[`the Markdown preview lays out headings, lists, tables, and code 2`] = `
-"▌docs/not-on-disk.md                                  ┃│
- @@ -0,0 +1,16 @@                                     ┃│ Some bold text and code.
-           1 +# Preview heading                       ┃│
-           2 +                                        ││ • first item
-           3 +Some **bold** text and \`code\`.          ││ • second item
-           4 +                                        ││
-           5 +- first item                            ││ Key │ Does
- skepsis 1/18  ·  docs/not-on-disk.md"
-`;
-
-exports[`the comment box needs --send, and esc cancels it 1`] = `" skepsis 2/22  ·  src/lib.rs       No send command: start with --send <command>"`;
+exports[`the comment box needs --send, and esc cancels it 1`] = `" skepsis 2/22  ·  Can't comment: pass --send <command> or diff the working copy"`;
 
 exports[`the comment box needs --send, and esc cancels it 2`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-▌    1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+▌   1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-    11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+   11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
  README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
-     1     1  # Title                                                          │
-     2       -Old text.                                                        │
+    1    1  # Title                                                            │
+    2      -Old text.                                                          │
  skepsis 3/22  ·  src/lib.rs:1 (new)"
 `;
 
 exports[`the comment box wraps, adds lines, undoes, and sends JSON 1`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  │
-▌   10    10  fn eleven() {}                                                   │
-▌         11 +fn twelve() {}                                                   │
- ╭─ New comment ──────────────────────────────────────────────────────────────╮│
- │ a comment long enough to wrap onto a second row of the box                 ││
- │ two                                                                        ││
- ╰───────────────────────────────────── ⏎ send · alt-⏎ new line · esc cancel ─╯│
+▌  10   10  fn eleven() {}                                                     │
+▌       11 +fn twelve() {}                                                     │
+            ╭─ New comment · lines 10–11 ────────────────────────────────────╮ │
+            │ a comment long enough to wrap onto a second row of the box     │ │
+            │ two                                                            │ │
+            ╰───────────────────────── ⏎ send · alt-⏎ new line · esc cancel ─╯ │
  skepsis 9/22  ·  src/lib.rs:11 (new)  ·  2 lines selected"
 `;
 
 exports[`the comment box wraps, adds lines, undoes, and sends JSON 2`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   ┃
-▌         11 +fn twelve() {}                                                   │
-    11    12  fn thirteen() {}                                                 │
+   10   10  fn eleven() {}                                                     ┃
+▌       11 +fn twelve() {}                                                     │
+   11   12  fn thirteen() {}                                                   │
                                                                                │
  README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
@@ -465,30 +397,30 @@ exports[`the comment box wraps, adds lines, undoes, and sends JSON 2`] = `
 exports[`the files panel moves the diff, by key and by click 1`] = `
 " lib.rs +2 -1 src/ │▌README.md                                                 │
  README.md +1 -1   │ @@ -1,2 +1,2 @@                                           │
- notes.txt +3 -0   │     1     1  # Title                                      │
-                   │     2       -Old text.                                    │
-                   │           2 +New text.                                    │
+ notes.txt +3 -0   │    1    1  # Title                                        │
+                   │    2      -Old text.                                      │
+                   │         2 +New text.                                      │
                    │                                                           ┃
                    │ notes.txt                                                 ┃
                    │ @@ -0,0 +1,3 @@                                           ┃
-                   │           1 +first                                        ┃
-                   │           2 +second                                       ┃
-                   │           3 +third                                        ┃
+                   │         1 +first                                          ┃
+                   │         2 +second                                         ┃
+                   │         3 +third                                          ┃
  skepsis 12/22  ·  README.md"
 `;
 
 exports[`the files panel moves the diff, by key and by click 2`] = `
 " lib.rs +2 -1 src/ │ README.md                                                 │
  README.md +1 -1   │ @@ -1,2 +1,2 @@                                           │
- notes.txt +3 -0   │     1     1  # Title                                      │
-                   │     2       -Old text.                                    │
-                   │           2 +New text.                                    │
+ notes.txt +3 -0   │    1    1  # Title                                        │
+                   │    2      -Old text.                                      │
+                   │         2 +New text.                                      │
                    │                                                           ┃
                    │▌notes.txt                                                 ┃
                    │ @@ -0,0 +1,3 @@                                           ┃
-                   │           1 +first                                        ┃
-                   │           2 +second                                       ┃
-                   │           3 +third                                        ┃
+                   │         1 +first                                          ┃
+                   │         2 +second                                         ┃
+                   │         3 +third                                          ┃
  skepsis 18/22  ·  notes.txt"
 `;
 
@@ -503,8 +435,8 @@ exports[`the picker filters by fuzzy match and goes to the file 1`] = `
   │ notes.txt +3 -0                                                          │ ┃
  @│                                                                          │ ┃
   ╰────────────────────────────────────────────── ⏎ go · ↑↓ move · esc close ╯ ┃
-          11 +fn twelve() {}                                                   │
-    11    12  fn thirteen() {}                                                 │
+        11 +fn twelve() {}                                                     │
+   11   12  fn thirteen() {}                                                   │
                                                                                │
  README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
@@ -520,8 +452,8 @@ exports[`the picker filters by fuzzy match and goes to the file 2`] = `
   │                                                                          │ ┃
  @│                                                                          │ ┃
   ╰────────────────────────────────────────────── ⏎ go · ↑↓ move · esc close ╯ ┃
-          11 +fn twelve() {}                                                   │
-    11    12  fn thirteen() {}                                                 │
+        11 +fn twelve() {}                                                     │
+   11   12  fn thirteen() {}                                                   │
                                                                                │
  README.md                                                                     │
  @@ -1,2 +1,2 @@                                                               │
@@ -533,29 +465,29 @@ exports[`the picker filters by fuzzy match and goes to the file 3`] = `" skepsis
 exports[`wide characters, emoji, and tabs wrap by display width 1`] = `
 "▌unicode.txt                           ┃
  @@ -1,6 +1,6 @@                       ┃
-     1     1  ascii|                   ┃
-     2       -中文字符|                ┃
-           2 +中文字符和|              ┃
-     3     3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|       ┃
-     4       -café ñ ä|                ┃
-           4 +café ñ ö|                ┃
-     5       -    one tab|             ┃
-           5 +    two     tabs|        ┃
-     6     6  全角全角全角全角全角全角 ┃
-              全角全角全角全角全角全角 ┃
-              全角全角全角全角全角全角 ┃
+    1    1  ascii|                     ┃
+    2      -中文字符|                  ┃
+         2 +中文字符和|                ┃
+    3    3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|         ┃
+    4      -café ñ ä|                  ┃
+         4 +café ñ ö|                  ┃
+    5      -    one tab|               ┃
+         5 +    two     tabs|          ┃
+    6    6  全角全角全角全角全角全角全 ┃
+            角全角全角全角全角全角全角 ┃
+            全角全角全角全角全角全角全 ┃
  skepsis 1/11  ·  unicode.txt"
 `;
 
 exports[`wide characters, emoji, and tabs wrap by display width 2`] = `
 "▌unicode.txt                                               ┃
  @@ -1,6 +1,6 @@                                           ┃
-     1     1  ascii|                                       ┃
-     2       -中文字符|                                    ┃
-           2 +中文字符和|                                  ┃
-     3     3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|                           ┃
-     4       -café ñ ä|                                    ┃
-           4 +café ñ ö|                                    ┃
-     5       -    one tab|                                 │
+    1    1  ascii|                                         ┃
+    2      -中文字符|                                      ┃
+         2 +中文字符和|                                    ┃
+    3    3  emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|                             ┃
+    4      -café ñ ä|                                      ┃
+         4 +café ñ ö|                                      ┃
+    5      -    one tab|                                   │
  skepsis 1/11  ·  unicode.txt"
 `;

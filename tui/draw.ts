@@ -8,8 +8,10 @@
 
 // Renders diff rows into a Grid: unified or side-by-side panels, gutters, wrapped lines with
 // layered syntax, emphasis, and search highlights, inline comment boxes, and the scrollbar.
+import { match } from 'ts-pattern'
 import { BOLD, DIM, type Grid, type Style } from './grid.ts'
 import type { Line, Patch } from './patch.ts'
+import type { ReviewLine } from './payload.ts'
 import { gutter, gutterWidth, headerText, type Row } from './rows.ts'
 import type { TextArea } from './textarea.ts'
 import { colors, style } from './theme.ts'
@@ -134,6 +136,12 @@ export interface RowDraw {
   matches?: number[][]
   /** Whether a file or hunk header is marked viewed (drawn dimmed, with a trailing check). */
   viewed?: boolean
+  /** Whether a file header is a generated file (lockfile or `linguist-generated`). */
+  generated?: boolean
+  /** Whether the new-side line is part of a `<review>…</review>` block. */
+  review?: ReviewLine
+  /** Whether `R` can resolve `<review>` blocks in this file. */
+  canResolve?: boolean
 }
 
 /** Draws wrapped sub-line `sub` of `row` at `(x0, y)`. */
@@ -148,8 +156,8 @@ export function drawRow(
 ) {
   // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
   grid.fill({ x: x0, y, w: d.width, h: 1 }, style(colors.fg))
-  if ((d.cursor || d.selected) && sub === 0)
-    grid.set(x0, y, '▌', style(d.cursor ? colors.cursor : colors.hunkFg))
+  if (d.selected || (d.cursor && sub === 0))
+    grid.set(x0, y, '▌', style(d.cursor && sub === 0 ? colors.cursor : colors.hunkFg))
   if (row.kind !== 'line') {
     const text = headerText(patch, row)
     const base = headerStyle(row.kind)
@@ -170,31 +178,48 @@ export function drawRow(
         undefined,
         d.matches?.[0],
       )
-    if (d.viewed && sub === 0) grid.print(x0 + d.width - 2, y, ' ✓', base)
+    if (sub === 0) {
+      let right = x0 + d.width
+      if (d.viewed) {
+        right -= 2
+        grid.print(right, y, ' ✓', base)
+      }
+      if (d.generated && right - (x0 + 1) > 12) {
+        const tag = d.viewed ? ' generated' : ' generated '
+        grid.print(right - tag.length, y, tag, style(colors.muted, base.bg))
+      }
+    }
     return
   }
   panelBoxes(d.width, d.split).forEach((box, i) => {
     const p = i as 0 | 1
     const l = p ? row.right : row.left
-    const lineColor = l ? lineBg(l.kind) : colors.bg
-    // A selected line is tinted the whole way across, keeping some of its add or remove color.
+    const isReview = Boolean(d.review && l && l.kind !== 'del' && l.new > 0)
+    const lineColor = isReview ? colors.bg : l ? lineBg(l.kind) : colors.bg
+    // A selected line blends 75% toward selectBg so it stands out clearly on red/green lines too.
     const bg = !d.selected
       ? lineColor
       : lineColor === colors.bg
         ? colors.selectBg
-        : mix(lineColor, colors.selectBg)
+        : mix(mix(lineColor, colors.selectBg), colors.selectBg)
     const x = x0 + box.x
     // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
     grid.fill({ x, y, w: box.w, h: 1 }, style(colors.fg, bg))
     const g =
       sub === 0 ? gutter(patch, l, p, d.split) : ' '.repeat(gutterWidth(patch, d.split))
-    grid.print(x, y, g, style(colors.gutterFg, bg), x + box.w)
+    grid.print(x, y, g, style(isReview ? colors.cursor : colors.gutterFg, bg), x + box.w)
     if (!l) return
+    const bx = x + g.length
+    const bw = box.w - g.length - 1
+    if (isReview && d.review && bw >= 10) {
+      drawReviewBox(grid, bx, y, bw, d.review, sub, Boolean(d.canResolve), d.selected)
+      return
+    }
     const at = wrapAt(l.text, box.w - g.length)
     if (sub < at.length)
       printLayered(
         grid,
-        x + g.length,
+        bx,
         y,
         x + box.w,
         l.text,
@@ -209,17 +234,76 @@ export function drawRow(
     grid.set(x0 + panelBoxes(d.width, true)[1]!.x - 1, y, '│', style(colors.gutterFg))
 }
 
+function drawReviewBox(
+  grid: Grid,
+  x: number,
+  y: number,
+  w: number,
+  review: ReviewLine,
+  sub: number,
+  canResolve: boolean,
+  selected: boolean,
+) {
+  const boxBg = selected ? mix(colors.hunkBg, colors.selectBg) : colors.hunkBg
+  const border = style(colors.cursor, boxBg)
+  // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
+  grid.fill({ x, y, w, h: 1 }, style(colors.fg, boxBg))
+  match(review)
+    .with({ kind: 'open' }, ({ title }) => {
+      if (sub > 0) return
+      grid.print(x, y, `╭${'─'.repeat(Math.max(0, w - 2))}╮`, border, x + w)
+      const hint = canResolve ? ' R resolve ' : ''
+      const hintX = x + w - 2 - hint.length
+      const titleEnd = hint ? Math.min(hintX - 1, x + w - 2) : x + w - 2
+      if (titleEnd > x + 3)
+        grid.print(x + 2, y, ` ${title} `, style(colors.cursor, boxBg, BOLD), titleEnd)
+      if (hint && hintX > x + 2)
+        grid.print(hintX, y, hint, style(colors.cursor, boxBg), x + w - 1)
+    })
+    .with({ kind: 'close' }, () => {
+      if (sub > 0) return
+      grid.print(x, y, `╰${'─'.repeat(Math.max(0, w - 2))}╯`, border, x + w)
+    })
+    .with({ kind: 'body' }, ({ text }) => {
+      grid.set(x, y, '│', border)
+      grid.set(x + w - 1, y, '│', border)
+      const at = wrapAt(text, Math.max(1, w - 4))
+      if (sub < at.length)
+        grid.print(
+          x + 2,
+          y,
+          text.slice(at[sub]!, at[sub + 1] ?? text.length),
+          style(colors.fg, boxBg),
+          x + w - 2,
+        )
+    })
+    .exhaustive()
+}
+
 export const editorHint = '⏎ send · alt-⏎ new line · esc cancel'
 
 /** Maximum wrapped error lines shown inside a comment box before truncating. */
 const ERROR_LINES = 5
 
-/** State for an inline comment editor: text buffer, in-flight send flag, and wrapped error
- * lines. */
+/** State for an inline comment editor: text buffer, available submission modes, in-flight state,
+ * and wrapped error lines. */
 export interface Editor {
   area: TextArea
+  canSend: boolean
+  canWrite: boolean
+  title?: string
   error?: string[]
-  sending?: boolean
+  submitting?: 'send' | 'write'
+}
+
+export function editorHintFor(
+  e: Pick<Editor, 'canSend' | 'canWrite' | 'submitting'>,
+): string {
+  if (e.submitting === 'send') return 'sending…'
+  if (e.submitting === 'write') return 'writing…'
+  if (e.canSend && e.canWrite) return '⏎ send · ctrl-s write · alt-⏎ new line · esc cancel'
+  if (e.canWrite) return '⏎ comment · alt-⏎ new line · esc cancel'
+  return editorHint
 }
 
 /** Wraps `error` to `width` columns, capping at ERROR_LINES with a trailing ` …` if truncated. */
@@ -261,8 +345,8 @@ export function drawEditor(
     for (let i = x + 1; i < x + w - 1; i++) grid.set(i, y, '─', border)
     grid.set(x, y, top ? '╭' : '╰', border)
     grid.set(x + w - 1, y, top ? '╮' : '╯', border)
-    const hint = e.sending ? 'sending…' : editorHint
-    if (top) grid.print(x + 2, y, ' New comment ', border, x + w - 1)
+    const hint = editorHintFor(e)
+    if (top) grid.print(x + 2, y, ` ${e.title ?? 'New comment'} `, border, x + w - 1)
     else
       grid.print(
         Math.max(x + 2, x + w - 4 - hint.length),
@@ -291,7 +375,7 @@ export function drawEditor(
     style(colors.fg),
     x + w - 2,
   )
-  if (r === cr && !e.sending) grid.cursor(x + 2 + cc, y, style(colors.bg, colors.fg))
+  if (r === cr && !e.submitting) grid.cursor(x + 2 + cc, y, style(colors.bg, colors.fg))
 }
 
 /** Usable text width inside a comment box of width `w`, leaving 1 column for an end-of-line

@@ -203,17 +203,6 @@ export const blob = (id: string | undefined, cwd: string, maxBytes = MAX_BYTES) 
 /** Returns the repository root for `cwd` that patch paths are relative to. */
 export const repoRoot = (cwd: string) => blobsAt(cwd).root
 
-/** Reads `path` only if it is a regular file of at most 16 MB, avoiding blocking indefinitely on
- * FIFOs or device files. */
-export function readRegular(path: string): Buffer | undefined {
-  try {
-    const s = statSync(path)
-    return s.isFile() && s.size <= 16 * 1024 * 1024 ? readFileSync(path) : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** Reads `relPath` under `root` only if it is a regular file within `root` (no `..` escape, no
  * symlinks, no FIFOs/devices) of at most `maxBytes`. */
 export async function readContainedRegular(

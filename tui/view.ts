@@ -9,6 +9,7 @@
 // Terminal-independent diff view. Manages a patch's rows on a Screen, key handling, incremental
 // search, inline comment boxes (inserted under their target line), and drawing into a Grid rect.
 // Mouse coordinates are relative to the view.
+import { match } from 'ts-pattern'
 import {
   drawEditor,
   errorLines,
@@ -23,9 +24,19 @@ import {
 } from './draw.ts'
 import { emphasize } from './emphasis.ts'
 import type { Grid, Rect } from './grid.ts'
+import type { Images, Picture } from './images.ts'
 import type { PatchMarks } from './marks.ts'
-import { hunkKey, type Line, type Patch, type Side } from './patch.ts'
-import { rawLine, rawOffset, sendInput, shownOffset, type Target } from './payload.ts'
+import { hunkKey, type FileDiff, type Line, type Patch, type Side } from './patch.ts'
+import {
+  rawLine,
+  rawOffset,
+  reviewBlockAt,
+  reviewLines,
+  sendInput,
+  shownOffset,
+  writeCommentInput,
+  type Target,
+} from './payload.ts'
 import { buildRows, gutterWidth, isStop, refOf, type Row, type SourceRef } from './rows.ts'
 import { Screen, type Place } from './screen.ts'
 import { nextMatch, search, type Search } from './search.ts'
@@ -37,9 +48,10 @@ export type Outcome =
   | 'quit'
   | 'quit-keep'
   | 'send'
+  | 'write'
+  | 'resolve'
   | 'files'
   | 'picker'
-  | 'preview'
   | 'help'
   | 'copy'
   | 'view-hunk'
@@ -55,6 +67,28 @@ export const SPLIT_WIDTH = 160
 const isFile = (r: Row) => r.kind === 'file'
 const isHunk = (r: Row) => r.kind === 'hunk'
 
+export interface InlineImage {
+  old?: Picture
+  new?: Picture
+}
+
+export interface ImageRenderer {
+  images: Images
+  cell: [number, number]
+  cellsFor: (
+    px: [number, number],
+    cell: [number, number],
+    maxW: number,
+    maxH?: number,
+  ) => [number, number]
+}
+
+interface InlineImageLayout {
+  height: number
+  labels: { x: number; y: number; text: string; fg: number }[]
+  boxes: { x: number; y: number; cols: number; rows: number; pic: Picture }[]
+}
+
 export class View {
   patch!: Patch
   screen!: Screen
@@ -66,6 +100,9 @@ export class View {
   width: number
   height: number
   canSend: boolean
+  /** Whether working-copy `<review>` comments can be written/resolved (diff ends at working copy
+   * and is not an interdiff). */
+  canWrite: boolean
   /** Transient status-row message, and an error rendered in the error color. Both clear on the next
    * keypress. */
   message = ''
@@ -84,11 +121,23 @@ export class View {
   shown: { row: number; sub: number }[] = []
   /** Viewed marks, once loaded. Viewed files and hunks are folded and badged in their headers. */
   marks?: PatchMarks
+  /** Paths of generated files (lockfiles or `linguist-generated`), which start folded and badged. */
+  generated = new Set<string>()
+  /** Kitty graphics renderer for inline diff images, when the terminal supports it. */
+  #imageRenderer?: ImageRenderer
+  #inlineImages = new WeakMap<FileDiff, InlineImage>()
 
-  constructor(patch: Patch, width: number, height: number, canSend = false) {
+  constructor(
+    patch: Patch,
+    width: number,
+    height: number,
+    canSend = false,
+    canWrite = false,
+  ) {
     this.width = width
     this.height = height
     this.canSend = canSend
+    this.canWrite = canWrite
     this.split = width >= SPLIT_WIDTH
     this.load(patch)
   }
@@ -116,7 +165,9 @@ export class View {
       patch.files.length,
       patch.hunks.length,
       this.body,
-      (row) => measure(this.patch, row, this.textWidth, this.split),
+      (row) =>
+        this.#inlineLayout(row)?.height ??
+        measure(this.patch, row, this.textWidth, this.split),
     )
     if (folded.size)
       patch.hunks.forEach(
@@ -295,16 +346,41 @@ export class View {
 
   /** Opens the inline comment box for the current line/selection, or for a mouse text selection
    * (`text` from textTarget) placed under its last line. */
-  openEditor(text?: { target: Target; row: number } | string) {
+  openEditor(text?: { target: Target; row: number; firstRow: number } | string) {
     const target = typeof text === 'object' ? text.target : this.target()
-    if (!this.canSend) this.message = 'No send command: start with --send <command>'
+    if (!this.canSend && !this.canWrite)
+      this.message = "Can't comment: pass --send <command> or diff the working copy"
     else if (typeof text === 'string') this.message = text
     else if (!target) this.message = 'c comments on lines: put the cursor on a line'
     else {
-      this.screen.cursor = text?.row ?? this.screen.selection()[1]
-      // Clear any line selection when commenting on a mouse text selection.
-      if (text) this.screen.anchor = undefined
-      this.editor = { area: new TextArea(), target }
+      const canWrite =
+        this.canWrite && target.side === 'new' && !this.patch.files[target.file]!.deleted
+      if (!this.canSend && !canWrite) {
+        this.message =
+          'File comments work on new or context lines (pass --send for deleted lines)'
+        return
+      }
+      if (text) {
+        this.screen.cursor = text.row
+        // Full-line text selections use the line-selection bar/wash; sub-line selections use #paintText.
+        this.screen.anchor = text.target.columns ? undefined : text.firstRow
+      } else {
+        const [a, b] = this.screen.selection()
+        if (this.screen.anchor !== undefined) this.screen.anchor = a
+        this.screen.cursor = b
+      }
+      const range =
+        target.end_line && target.end_line !== target.line
+          ? `lines ${target.line}–${target.end_line}`
+          : `line ${target.line}`
+      const side = target.side === 'old' ? 'old ' : ''
+      this.editor = {
+        area: new TextArea(),
+        target,
+        title: `New comment · ${side}${range}`,
+        canSend: this.canSend,
+        canWrite,
+      }
       this.#syncEditor()
       this.screen.fit(true)
     }
@@ -338,21 +414,20 @@ export class View {
   }
 
   /** Resolves a mouse text selection from `[x0, y0]` to `[x1, y1)` into a comment Target (clamped
-   * to the starting file and side) and its last row, or returns an error message if nothing
-   * selectable is covered. */
+   * to the starting file and panel, preferring the new side when spanning deletions and additions)
+   * and its first/last rows, or returns an error message if nothing selectable is covered. */
   textTarget(
     [x0, y0]: [number, number],
     [x1, y1]: [number, number],
-  ): { target: Target; row: number } | string {
+  ): { target: Target; row: number; firstRow: number } | string {
     const start = this.#textAt(x0, y0)
     const ref = start && refOf(this.rows[start.row]!, start.panel, this.split)
     if (!start || !ref)
       return 'c comments on source lines: the selection starts outside them'
-    const { side } = ref
     const file = this.rows[start.row]!.file
     const box = panelBoxes(this.textWidth, this.split)[start.panel]!
-    // Collect lines on the starting side covered by the selection and each line's end offset.
-    const lines: { row: number; l: Line; end: number }[] = []
+    // Collect lines in the starting file and panel covered by the selection.
+    const covered: { row: number; l: Line; end: number }[] = []
     for (let y = y0; y <= y1; y++) {
       const at = this.#textAt(y === y1 ? x1 - 1 : box.x + box.w - 1, y)
       const row = this.shown[y] && this.rows[this.shown[y]!.row]
@@ -361,14 +436,21 @@ export class View {
         (row.file !== file || (row.kind === 'hunk' && this.screen.foldedHunks[row.hunk]))
       )
         break
-      if (!at || at.panel !== start.panel || !at.l[side]) continue
+      if (!at || at.panel !== start.panel) continue
       const end = y === y1 ? at.offset + at.length : at.end
-      if (lines.at(-1)?.l === at.l) lines.at(-1)!.end = end
-      else lines.push({ row: at.row, l: at.l, end })
+      if (covered.at(-1)?.l === at.l) covered.at(-1)!.end = end
+      else covered.push({ row: at.row, l: at.l, end })
     }
-    let from = start.offset
+    // In unified mode, a selection spanning deletions and additions targets the new side (matching target()).
+    const side: Side = this.split
+      ? ref.side
+      : covered.some((c) => c.l.new > 0)
+        ? 'new'
+        : 'old'
+    const lines = covered.filter((c) => c.l[side] > 0)
+    let from = lines[0]!.l === start.l ? start.offset : 0
     // If the selection starts at the end of a line, begin on the next line (matching the web UI).
-    if (lines.length > 1 && from >= start.l.text.length) [, from] = [lines.shift(), 0]
+    if (lines.length > 1 && from >= lines[0]!.l.text.length) [, from] = [lines.shift(), 0]
     const [first, last] = [lines[0]!, lines.at(-1)!]
     const raw = ({ l, row }: (typeof lines)[0]) =>
       rawLine(this.patch, this.rows[row]!.hunk, l)
@@ -383,7 +465,7 @@ export class View {
     if (last !== first) target.end_line = last.l[side]
     // Omit column bounds when the selection covers full lines, matching the web UI.
     if (columns[0] > 0 || columns[1] < raw(last).length) target.columns = columns
-    return { target, row: last.row }
+    return { target, row: last.row, firstRow: first.row }
   }
 
   closeEditor() {
@@ -393,10 +475,13 @@ export class View {
     this.screen.clamp()
   }
 
-  /** Returns the horizontal bounds for the comment box under its target side's panel. */
+  /** Returns the horizontal bounds for the comment box under its target side's panel, aligned with
+   *  the code column and rendered `<review>` boxes. */
   editorBox() {
     const boxes = panelBoxes(this.textWidth, this.split)
-    return boxes[this.split && this.editor?.target.side === 'new' ? 1 : 0]
+    const panel = boxes[this.split && this.editor?.target.side === 'new' ? 1 : 0]!
+    const g = gutterWidth(this.patch, this.split)
+    return panel.w - g - 1 >= 10 ? { x: panel.x + g, w: panel.w - g - 1 } : panel
   }
 
   #syncEditor() {
@@ -424,6 +509,36 @@ export class View {
     return sendInput(this.patch, this.editor!.target, this.editor!.area.value)
   }
 
+  /** Builds the WriteCommentInput for inserting the open comment into the working copy. */
+  writeComment() {
+    return writeCommentInput(this.patch, this.editor!.target, this.editor!.area.value)
+  }
+
+  /** Moves the cursor to the `<review>` line at `line` in `file`, if it is in the diff. */
+  jumpToReviewLine(file: string, line: number) {
+    const i = this.rows.findIndex((r) => {
+      if (r.kind !== 'line' || this.patch.files[r.file]?.path !== file) return false
+      return lineOn(r, 'new')?.new === line && reviewLines(this.patch, r.hunk).has(line)
+    })
+    if (i < 0) return
+    this.screen.cursor = i
+    this.screen.fit()
+  }
+
+  /** Finds the `<review>` open tag line and displayed block at or enclosing the cursor, or an
+   * error message. */
+  resolveTarget(): { file: string; line: number; lines: string[] } | string {
+    if (!this.canWrite) return "Can't resolve: diff doesn't end at the working copy"
+    const row = this.cursorRow
+    if (row.kind !== 'line') return 'R resolves a <review> comment: put the cursor on one'
+    const ref = this.#ref(this.screen.cursor)
+    if (!ref || ref.side !== 'new')
+      return 'R resolves a <review> comment: put the cursor on one'
+    const block = reviewBlockAt(this.patch, row.hunk, ref.line)
+    if (!block) return 'R resolves a <review> comment: put the cursor on one'
+    return { file: this.patch.files[row.file]!.path, line: block.line, lines: block.lines }
+  }
+
   // Viewed marks
 
   /** Applies `marks`, folding newly viewed files/hunks and unfolding any that were marked in `was`
@@ -440,6 +555,141 @@ export class View {
     s.cursor = s.shownFor(s.cursor)
     s.clamp()
     s.fit()
+  }
+
+  /** Marks `paths` as generated files, folding any that weren't already known as generated. */
+  showGenerated(paths: Iterable<string>) {
+    const added = new Set<string>()
+    for (const p of paths) {
+      if (!this.generated.has(p)) {
+        this.generated.add(p)
+        added.add(p)
+      }
+    }
+    if (!added.size) return
+    const s = this.screen
+    this.patch.files.forEach((f, i) => {
+      if (added.has(f.path)) s.foldedFiles[i] = true
+    })
+    s.cursor = s.shownFor(s.cursor)
+    s.clamp()
+    s.fit()
+  }
+
+  /** Updates the inline image renderer (or clears it when graphics are unavailable). */
+  setImageRenderer(renderer: ImageRenderer | undefined) {
+    const prev = this.#imageRenderer
+    if (
+      prev?.images === renderer?.images &&
+      prev?.cell[0] === renderer?.cell[0] &&
+      prev?.cell[1] === renderer?.cell[1]
+    )
+      return
+    this.#imageRenderer = renderer
+    this.screen.heights.fill(-1)
+    this.screen.clamp()
+  }
+
+  /** Stores loaded PNG sides for `file` so its binary note row renders inline. */
+  setInlineImage(file: FileDiff, image: InlineImage) {
+    this.#inlineImages.set(file, image)
+    this.screen.heights.fill(-1)
+    this.screen.clamp()
+  }
+
+  #inlineLayout(row: Row): InlineImageLayout | undefined {
+    if (row.kind !== 'note' || !this.#imageRenderer) return undefined
+    const f = this.patch.files[row.file]
+    const img = f && this.#inlineImages.get(f)
+    if (!img) return undefined
+    const old = img.old?.px ? img.old : undefined
+    const nu = img.new?.px ? img.new : undefined
+    if (!old && !nu) return undefined
+    const { cell, cellsFor } = this.#imageRenderer
+    if (this.split) {
+      const [b0, b1] = panelBoxes(this.textWidth, true)
+      const labels: InlineImageLayout['labels'] = []
+      const boxes: InlineImageLayout['boxes'] = []
+      let maxRows = 0
+      if (old) {
+        const [cols, rows] = cellsFor(old.px!, cell, Math.max(1, b0!.w - 2))
+        labels.push({ x: b0!.x + 1, y: 1, text: nu ? 'old' : 'deleted', fg: colors.delFg })
+        boxes.push({ x: b0!.x + 1, y: 2, cols, rows, pic: old })
+        maxRows = Math.max(maxRows, rows)
+      }
+      if (nu) {
+        const [cols, rows] = cellsFor(nu.px!, cell, Math.max(1, b1!.w - 2))
+        labels.push({ x: b1!.x + 1, y: 1, text: old ? 'new' : 'added', fg: colors.addFg })
+        boxes.push({ x: b1!.x + 1, y: 2, cols, rows, pic: nu })
+        maxRows = Math.max(maxRows, rows)
+      }
+      return { height: maxRows + 3, labels, boxes }
+    }
+    const maxW = Math.max(1, this.textWidth - 3)
+    if (!old || !nu) {
+      const pic = (nu ?? old)!
+      const [cols, rows] = cellsFor(pic.px!, cell, maxW)
+      return {
+        height: rows + 3,
+        labels: [
+          {
+            x: 2,
+            y: 1,
+            text: nu ? 'added' : 'deleted',
+            fg: nu ? colors.addFg : colors.delFg,
+          },
+        ],
+        boxes: [{ x: 2, y: 2, cols, rows, pic }],
+      }
+    }
+    const [c0, r0] = cellsFor(old.px!, cell, maxW)
+    const [c1, r1] = cellsFor(nu.px!, cell, maxW)
+    return {
+      height: r0 + r1 + 5,
+      labels: [
+        { x: 2, y: 1, text: 'old', fg: colors.delFg },
+        { x: 2, y: r0 + 3, text: 'new', fg: colors.addFg },
+      ],
+      boxes: [
+        { x: 2, y: 2, cols: c0, rows: r0, pic: old },
+        { x: 2, y: r0 + 4, cols: c1, rows: r1, pic: nu },
+      ],
+    }
+  }
+
+  #drawInlineImage(
+    grid: Grid,
+    x0: number,
+    y: number,
+    sub: number,
+    layout: InlineImageLayout,
+  ) {
+    // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
+    grid.fill({ x: x0, y, w: this.textWidth, h: 1 }, style(colors.fg))
+    if (this.split)
+      grid.set(
+        x0 + panelBoxes(this.textWidth, true)[1]!.x - 1,
+        y,
+        '│',
+        style(colors.gutterFg),
+      )
+    for (const l of layout.labels)
+      if (l.y === sub) grid.print(x0 + l.x, y, l.text, style(l.fg), x0 + this.textWidth)
+    const { images } = this.#imageRenderer!
+    for (const b of layout.boxes) {
+      if (sub < b.y || sub >= b.y + b.rows) continue
+      const row = sub - b.y
+      images.draw(
+        grid,
+        images.place(b.pic, b.cols, b.rows),
+        x0 + b.x,
+        y,
+        b.cols,
+        row,
+        row + 1,
+        colors.bg,
+      )
+    }
   }
 
   /** Moves the cursor to the next unviewed file (if `file` is true) or hunk. */
@@ -543,14 +793,14 @@ export class View {
         return 'files'
       case 'ctrl-p':
         return 'picker'
-      case 'm':
-        return 'preview'
       case '?':
         return 'help'
       case 'y':
         return 'copy'
       case 'r':
         return 'refresh'
+      case 'R':
+        return 'resolve'
       case 't':
         return 'theme'
       case 'v':
@@ -569,19 +819,34 @@ export class View {
 
   #editorKey(k: string): Outcome {
     const e = this.editor!
-    // Ignore input while sending so a failed send leaves the draft intact.
-    if (e.sending) return
-    const out = e.area.key(k, editorInner(this.editorBox()!.w))
-    if (out === 'leave') this.closeEditor()
-    else if (out === 'submit') {
-      if (e.area.value.trim()) return 'send'
-      this.message = 'Nothing to send: the comment is empty'
-    } else if (out === 'edited') {
-      e.error = undefined
-      this.#syncEditor()
-      this.screen.fit(true)
+    // Ignore input while submitting so a failed send/write leaves the draft intact.
+    if (e.submitting) return
+    if (k === 'ctrl-s' && e.canWrite) {
+      if (e.area.value.trim()) return 'write'
+      this.message = 'Nothing to write: the comment is empty'
+      return
     }
-    return
+    const out = e.area.key(k, editorInner(this.editorBox()!.w))
+    return match(out)
+      .with('leave', () => {
+        this.closeEditor()
+        return undefined
+      })
+      .with('submit', (): Outcome => {
+        if (e.area.value.trim()) return e.canSend ? 'send' : 'write'
+        this.message = e.canSend
+          ? 'Nothing to send: the comment is empty'
+          : 'Nothing to write: the comment is empty'
+        return undefined
+      })
+      .with('edited', () => {
+        e.error = undefined
+        this.#syncEditor()
+        this.screen.fit(true)
+        return undefined
+      })
+      .with('moved', 'ignored', () => undefined)
+      .exhaustive()
   }
 
   #promptKey(k: string): Outcome {
@@ -603,7 +868,7 @@ export class View {
   /** Pastes text into the active comment editor or search prompt. */
   paste(text: string) {
     if (this.editor) {
-      if (this.editor.sending) return
+      if (this.editor.submitting) return
       this.editor.error = undefined
       this.editor.area.insert(text.replace(/\r\n?/g, '\n'))
       this.#syncEditor()
@@ -693,15 +958,23 @@ export class View {
         const y = r.y + top + sub
         if (sub < text) {
           this.shown[top + sub] = { row: i, sub }
-          drawRow(grid, r.x, y, this.patch, row, sub, {
-            split: this.split,
-            width: this.textWidth,
-            cursor: i === s.cursor,
-            selected: i >= selA && i <= selB,
-            matches: this.search?.ranges.get(i),
-            viewed: this.#viewed(row),
-          })
-          this.#paintText(grid, r.x, y, row, sub)
+          const inline = this.#inlineLayout(row)
+          if (inline) this.#drawInlineImage(grid, r.x, y, sub, inline)
+          else {
+            drawRow(grid, r.x, y, this.patch, row, sub, {
+              split: this.split,
+              width: this.textWidth,
+              cursor: i === s.cursor,
+              selected: i >= selA && i <= selB,
+              matches: this.search?.ranges.get(i),
+              viewed: this.#viewed(row),
+              generated:
+                row.kind === 'file' && this.generated.has(this.patch.files[row.file]!.path),
+              review: this.#reviewKind(row),
+              canResolve: this.canWrite && !this.patch.files[row.file]?.deleted,
+            })
+            this.#paintText(grid, r.x, y, row, sub)
+          }
         } else {
           this.shown[top + sub] = { row: i, sub: -1 }
           const box = this.editorBox()
@@ -730,6 +1003,13 @@ export class View {
       this.#matchMarks(),
       this.#thumb(),
     )
+  }
+
+  #reviewKind(row: Row) {
+    if (row.kind !== 'line') return undefined
+    const l = row.right ?? row.left
+    if (!l || l.kind === 'del' || l.new <= 0) return undefined
+    return reviewLines(this.patch, row.hunk).get(l.new)
   }
 
   /** Highlights the active comment's column selection on sub-line `sub` at screen row `y`. */

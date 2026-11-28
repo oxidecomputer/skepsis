@@ -191,21 +191,21 @@ export class Picker {
 }
 
 export const keyHelp: [string, string][] = [
-  ['j k, J K, n p', 'next or previous line, hunk, file'],
-  ['d u, space pgup', 'half a page or a page, down or up'],
-  ['gg G', 'first or last row'],
-  ['v, V', 'mark the file, the hunk, viewed or not'],
-  ['tab, e, E', 'fold the hunk, the file, every file'],
-  ['s', 'side by side'],
-  ['b, ctrl-p', 'files panel, go to a file by name'],
-  ['/, n N, esc', 'search, next or previous match, end it'],
-  ['c', 'comment (--send), on selected text too'],
-  ['r', 'run the diff again and show it'],
-  ['x then j k, drag', 'select lines; a drag over text copies it'],
-  ['y', "copy the selected lines, or the cursor's"],
-  ['m', "preview the cursor's Markdown or image file"],
-  ['t', 'light or dark theme'],
-  ['?, q, Q', 'this help, quit, quit leaving the screen'],
+  ['j k, J K, n p', 'next/prev line, hunk, file'],
+  ['d u, space pgup', 'half-page, full-page down or up'],
+  ['gg G', 'top or bottom'],
+  ['v, V', 'mark file, hunk viewed'],
+  ['tab, e, E', 'fold hunk, file, all files'],
+  ['s', 'toggle side-by-side'],
+  ['b, ctrl-p', 'files panel, go to file'],
+  ['/, n N, esc', 'search, next/prev match, clear'],
+  ['c', 'comment on lines or selected text'],
+  ['R', 'resolve <review> comment at cursor'],
+  ['r', 'refresh diff'],
+  ['x then j k, drag', 'select lines, drag text to copy'],
+  ['y', 'copy selected or current line'],
+  ['t', 'toggle light or dark theme'],
+  ['?, q, Q', 'help, quit, quit keeping screen'],
 ]
 
 export function helpRect(width: number, height: number): Rect {
@@ -231,13 +231,12 @@ export function drawHelp(grid: Grid, r: Rect) {
   )
   const keyW = Math.max(...keyHelp.map(([k]) => k.length))
   keyHelp.slice(0, r.h - 2).forEach(([k, d], i) => {
-    grid.print(r.x + 2, r.y + 1 + i, k, style(colors.cursor, colors.hunkBg), r.x + r.w - 1)
-    grid.print(
-      r.x + 5 + keyW,
-      r.y + 1 + i,
-      d,
-      style(colors.fg, colors.hunkBg),
-      r.x + r.w - 1,
-    )
+    const bg = i % 2 ? colors.fileBg : colors.hunkBg
+    if (bg !== colors.hunkBg) {
+      // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
+      grid.fill({ x: r.x + 1, y: r.y + 1 + i, w: r.w - 2, h: 1 }, style(colors.fg, bg))
+    }
+    grid.print(r.x + 2, r.y + 1 + i, k, style(colors.cursor, bg), r.x + r.w - 1)
+    grid.print(r.x + 5 + keyW, r.y + 1 + i, d, style(colors.fg, bg), r.x + r.w - 1)
   })
 }

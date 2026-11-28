@@ -11,11 +11,9 @@
 // placement. The terminal displays it wherever its placeholder cells appear in the grid. Images
 // scroll, clip, and get overwritten like ordinary text. Imported lazily on first use.
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Grid } from './grid.ts'
 import type { FileDiff } from './patch.ts'
-import { blob, readRegular, repoRoot } from './wholeFile.ts'
+import { blob, MAX_IMAGE_BYTES, readContainedRegular, repoRoot } from './wholeFile.ts'
 
 /** The first of kitty's row and column diacritics (gen/rowcolumn-diacritics.txt). */
 const DIACRITICS = [
@@ -53,32 +51,20 @@ export function picture(name: string, data: Uint8Array): Picture {
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
-export function readPicture(path: string): Picture | undefined {
-  const data = readRegular(path)
-  return data && picture(nameOf(path), data)
-}
-
 /** Computes cell dimensions `[cols, rows]` at native size, or scaled down to fit `maxW` ×
- * `maxH`. */
+ * `maxH` (each capped by `MAX_CELLS`). */
 export function cellsFor(
   px: [number, number],
   cell: [number, number],
   maxW: number,
-  maxH: number,
+  maxH = MAX_CELLS,
 ): [number, number] {
-  const scale = Math.min(1, (maxW * cell[0]) / px[0], (maxH * cell[1]) / px[1])
+  const w = Math.min(maxW, MAX_CELLS)
+  const h = Math.min(maxH, MAX_CELLS)
+  const scale = Math.min(1, (w * cell[0]) / px[0], (h * cell[1]) / px[1])
   const fit = (n: number, c: number) =>
     Math.max(1, Math.min(MAX_CELLS, Math.round((n * scale) / c)))
   return [fit(px[0], cell[0]), fit(px[1], cell[1])]
-}
-
-/** Formats a fallback summary line when an image cannot be rendered inline. */
-export function describe(p: Picture): string {
-  const kb =
-    p.data.length < 1024
-      ? `${p.data.length} bytes`
-      : `${Math.round(p.data.length / 1024)} KB`
-  return `▣ ${p.name}, ${p.px ? `${p.px[0]}×${p.px[1]} px, ` : ''}${kb}`
 }
 
 const digests = new WeakMap<Uint8Array, string>()
@@ -138,14 +124,27 @@ export class Images {
  * repository at `cwd`. */
 export async function oldPicture(f: FileDiff, cwd: string): Promise<Picture | undefined> {
   const root = process.env['SKEPSIS_OLD_ROOT']
-  if (root && existsSync(join(root, f.path))) return readPicture(join(root, f.path))
-  const data = await blob(f.oldBlob, cwd)
-  return data && picture(nameOf(f.path), data)
+  if (root) {
+    const data = await readContainedRegular(root, f.oldPath, MAX_IMAGE_BYTES)
+    if (data) return picture(nameOf(f.oldPath), data)
+  }
+  const data = await blob(f.oldBlob, cwd, MAX_IMAGE_BYTES)
+  return data && picture(nameOf(f.oldPath), data)
 }
 
-/** Loads the new version of an image from its `newBlob` in the repository, or, where the repository
- * has none (as for a git working tree), from the file on disk. */
-export async function newPicture(f: FileDiff, cwd: string): Promise<Picture | undefined> {
-  const data = (await blob(f.newBlob, cwd)) ?? readRegular(join(repoRoot(cwd), f.path))
+/** Loads the new version of an image from its `newBlob` in the repository, or, where the diff ends
+ * at the working copy and the file was not deleted, from the checkout on disk. */
+export async function newPicture(
+  f: FileDiff,
+  cwd: string,
+  workingCopy = false,
+): Promise<Picture | undefined> {
+  const absent = f.deleted || Boolean(f.newBlob && /^0+$/.test(f.newBlob))
+  if (absent) return undefined
+  const data =
+    (await blob(f.newBlob, cwd, MAX_IMAGE_BYTES)) ??
+    (workingCopy
+      ? await readContainedRegular(repoRoot(cwd), f.path, MAX_IMAGE_BYTES)
+      : undefined)
   return data && picture(nameOf(f.path), data)
 }

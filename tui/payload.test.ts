@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { lineChanges, lineContext } from '../shared/lineContext.ts'
 import { fixture, open } from './harness.ts'
 import { parsePatch } from './patch.ts'
-import { sendInput } from './payload.ts'
+import { parseDisplayPatch, reviewBlockAt, reviewLines, sendInput } from './payload.ts'
 
 // The page builds `code` and `changes` from @pierre/diffs's parse of the patch; the TUI from its
 // own. For the same lines, both must send the same.
@@ -127,5 +127,82 @@ describe('a combined diff', () => {
     expect(input.changes).toStrictEqual([
       { deletions: null, additions: [2, 2], diff: '-b\n-c\n+d' },
     ])
+  })
+})
+
+describe('review block validation', () => {
+  it.each([
+    ['notes.csv', '<review>', 'hello', '</review>', 3],
+    ['doc.xml', '<review>', '<price/>', '</review>', 0],
+    ['a.css', '/* <review> */', '/* note */ .price {} /* note */', '/* </review> */', 0],
+    ['a.ts', '# <review>', '#wrong', '# </review>', 0],
+  ] as const)(
+    'uses the comment syntax for %s',
+    async (name, opening, body, close, count) => {
+      const patch = await parseDisplayPatch(
+        file(
+          name,
+          ['@@ -0,0 +1,3 @@', '+' + opening, '+' + body, '+' + close, ''].join('\n'),
+          '1111111..2222222',
+        ),
+      )
+      expect(reviewLines(patch, 0).size).toBe(count)
+    },
+  )
+
+  it('rejects blocks with executable lines, mismatched syntax, or bare tags in source files', async () => {
+    const mixed = await parseDisplayPatch(
+      file(
+        'a.ts',
+        [
+          '@@ -1,1 +1,7 @@',
+          ' const a = 1',
+          '+// <review>',
+          '+const dangerous = deleteAll()',
+          '+// </review>',
+          '+<review>',
+          '+bare in ts',
+          '+</review>',
+          '',
+        ].join('\n'),
+        '1111111..2222222',
+      ),
+    )
+    expect(reviewLines(mixed, 0).size).toBe(0)
+    expect(reviewBlockAt(mixed, 0, 2)).toBeUndefined()
+    expect(reviewBlockAt(mixed, 0, 3)).toBeUndefined()
+    expect(reviewBlockAt(mixed, 0, 5)).toBeUndefined()
+  })
+
+  it('accepts valid commented blocks and bare blocks in plain text files', async () => {
+    const ts = await parseDisplayPatch(
+      file(
+        'a.ts',
+        [
+          '@@ -1,1 +1,4 @@',
+          ' const a = 1',
+          '+// <review>',
+          '+// check this',
+          '+// </review>',
+          '',
+        ].join('\n'),
+        '1111111..2222222',
+      ),
+    )
+    expect(reviewLines(ts, 0).size).toBe(3)
+    expect(reviewBlockAt(ts, 0, 3)).toEqual({
+      line: 2,
+      lines: ['// <review>', '// check this', '// </review>'],
+    })
+
+    const txt = await parseDisplayPatch(
+      file(
+        'notes.txt',
+        ['@@ -1,1 +1,4 @@', ' hello', '+<review>', '+note', '+</review>', ''].join('\n'),
+        '1111111..2222222',
+      ),
+    )
+    expect(reviewLines(txt, 0).size).toBe(3)
+    expect(reviewBlockAt(txt, 0, 3)?.line).toBe(2)
   })
 })

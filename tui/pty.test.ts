@@ -18,6 +18,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,7 +36,10 @@ cpSync(at('fixtures/demo/'), demo, { recursive: true })
 execFileSync('git', ['init', '-q', demo])
 /** Extracts the interior text lines of an open comment box from a screen capture. */
 const box = (r: { screen: string[] }) =>
-  r.screen.filter((l) => l.startsWith(' │')).map((l) => l.slice(3, 60).trimEnd())
+  r.screen.flatMap((l) => {
+    const m = /^\s+│ ([^│]*) │/.exec(l)
+    return m ? [m[1]!.trimEnd()] : []
+  })
 const big = at('fixtures/demo/demo.patch')
 const small = at('fixtures/basic.patch')
 const LEAVE = '\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l'
@@ -381,49 +385,42 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
   })
 
   it('images go as PNG files with Unicode placeholders, and are deleted on quit', async () => {
-    const r = await runPty(
-      big,
-      [
-        ['answer'],
-        ['write', '\x10guide\r'],
-        ['write', 'm'],
-        ['sleep', 0.5],
-        ['write', '\x10diagram\r'],
-        ['write', '\tm'],
-        ['sleep', 0.5],
-        ['write', 'q'],
-        ['write', 'q'],
-        ['wait', 3],
-      ],
-      {
-        cwd: demo,
-        env: { SKEPSIS_OLD_ROOT: 'old' },
-      },
-    )
-    expect(r.alive).toBe(false)
-    const sends = [
-      // oxlint-disable-next-line no-control-regex -- escape sequences
-      ...r.raw.matchAll(/\x1b_Ga=T,f=100,t=d,i=(\d+),U=1,c=(\d+),r=(\d+),q=2,m=[01];/g),
-    ].map((m) => m.slice(1).map(Number))
-    // The preview's diagram, then the image view's old and new sides.
-    expect(sends.length).toBe(3)
-    expect(r.raw.includes('\u{10EEEE}')).toBeTruthy()
-    for (const [id] of sends)
-      expect(r.raw.includes(`\x1b_Ga=d,d=I,i=${id},q=2\x1b\\`)).toBeTruthy()
-    // Without a kitty graphics reply, render the text summary fallback.
-    const plain = await runPty(
-      big,
-      [
-        ['write', '\x10guide\r'],
-        ['write', 'm'],
-        ['sleep', 0.5],
-      ],
-      { cwd: demo },
-    )
-    expect(!plain.raw.includes('\x1b_Ga=T')).toBeTruthy()
-    expect(
-      plain.screen.some((l) => /▣ diagram\.png, 480×200 px, \d+ KB/.test(l)),
-    ).toBeTruthy()
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'skepsis-img-')))
+    try {
+      execFileSync('git', ['init', '-q', repo])
+      cpSync(at('fixtures/demo/old/docs/diagram.png'), join(repo, 'diagram.png'))
+      execFileSync('git', ['add', 'diagram.png'], { cwd: repo })
+      execFileSync(
+        'git',
+        ['-c', 'user.name=test', '-c', 'user.email=test@test', 'commit', '-qm', 'init'],
+        { cwd: repo },
+      )
+      cpSync(at('fixtures/demo/docs/diagram.png'), join(repo, 'diagram.png'))
+      const r = await runPty(
+        '',
+        [['answer'], ['sleep', 0.5], ['write', 'q'], ['wait', 3]],
+        { cwd: repo, args: ['--git', '-f', 'HEAD'] },
+      )
+      expect(r.alive).toBe(false)
+      const sends = [
+        // oxlint-disable-next-line no-control-regex -- escape sequences
+        ...r.raw.matchAll(/\x1b_Ga=T,f=100,t=d,i=(\d+),U=1,c=(\d+),r=(\d+),q=2,m=[01];/g),
+      ].map((m) => m.slice(1).map(Number))
+      // The inline diff's old and new sides.
+      expect(sends.length).toBe(2)
+      expect(r.raw.includes('\u{10EEEE}')).toBeTruthy()
+      for (const [id] of sends)
+        expect(r.raw.includes(`\x1b_Ga=d,d=I,i=${id},q=2\x1b\\`)).toBeTruthy()
+      // Without a kitty graphics reply, render the regular Binary file note.
+      const plain = await runPty('', [['sleep', 0.5]], {
+        cwd: repo,
+        args: ['--git', '-f', 'HEAD'],
+      })
+      expect(!plain.raw.includes('\x1b_Ga=T')).toBeTruthy()
+      expect(plain.screen.some((l) => l.includes('Binary file'))).toBeTruthy()
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 
   it('the cell size is asked for again after a resize', async () => {
@@ -529,5 +526,45 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     // oxlint-disable-next-line no-control-regex -- escape sequences
     const copied = /\x1b\]52;c;([A-Za-z0-9+/=]*)\x07/.exec(r.raw)
     expect(Buffer.from(copied?.[1] ?? '', 'base64').toString()).toBe('文字符')
+  })
+
+  it('writes a working-copy <review> comment with c and resolves it with R', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'skepsis-tui-wc-'))
+    const git = (...args: string[]) =>
+      execFileSync('git', args, {
+        cwd: repo,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'test',
+          GIT_AUTHOR_EMAIL: 't@example.com',
+          GIT_COMMITTER_NAME: 'test',
+          GIT_COMMITTER_EMAIL: 't@example.com',
+        },
+      })
+    git('init', '-q', '-b', 'main')
+    writeFileSync(join(repo, 'a.ts'), 'const a = 1\nconst b = 2\n')
+    git('add', 'a.ts')
+    git('commit', '-q', '-m', 'init')
+    writeFileSync(join(repo, 'a.ts'), 'const a = 1\nconst b = 3\n')
+    // Standalone --tui against working copy: move to `+const b = 3`, comment, refresh shows it,
+    // then move onto the inserted `<review>` line and resolve with R.
+    const r = await runPty(
+      small,
+      [
+        ['write', 'jjjj'],
+        ['write', 'cwhy three?\r'],
+        ['sleep', 1],
+        // Cursor lands on the newly inserted comment, so R resolves it immediately.
+        ['write', 'R'],
+        ['sleep', 1],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { command: ['node', CLI, '--tui', '-f', 'HEAD'], cwd: repo },
+    )
+    expect(r.exit).toBe(0)
+    expect(r.raw).toContain('R resolve ─╮')
+    expect(r.raw).toContain('resolved: a.ts:3')
+    expect(readFileSync(join(repo, 'a.ts'), 'utf8')).toBe('const a = 1\nconst b = 3\n')
   })
 })

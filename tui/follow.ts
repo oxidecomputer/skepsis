@@ -10,10 +10,12 @@
 // copy (matching the web UI). A refresh replaces the patch in place and reloads marks; a poll only
 // displays a change notice until the user presses `r`.
 import { getDiff, normalizeJjRenames, patchHash } from '../core/diff.ts'
+import { getGeneratedFiles } from '../core/generated.ts'
 import type { DiffArgs } from '../shared/types.ts'
 import { type App, changedFiles } from './app.ts'
 import { PatchMarks } from './marks.ts'
 import { parsePatch } from './patch.ts'
+import { parseDisplayPatch } from './payload.ts'
 
 export class Follow {
   #app: App
@@ -59,17 +61,26 @@ export class Follow {
       this.#polled = hash
       return false
     }
-    const patch = parsePatch(text, this.#tabSize)
+    const patch = await parseDisplayPatch(
+      text,
+      this.#tabSize,
+      this.#cwd,
+      this.#app.view.canWrite,
+    )
     if (!changedFiles(this.#app.view.patch, patch).length) {
       this.#hash = this.#polled = hash
       this.#app.changed(undefined)
       return false
     }
     this.#hash = this.#polled = hash
-    const marks = await PatchMarks.load(patch, this.#cwd, this.#source.interdiff).catch(
-      () => undefined,
-    )
-    this.#app.update(patch, marks)
+    const [marks, generated] = await Promise.all([
+      PatchMarks.load(patch, this.#cwd, this.#source.interdiff).catch(() => undefined),
+      getGeneratedFiles(
+        this.#cwd,
+        patch.files.map((f) => f.path),
+      ).catch(() => []),
+    ])
+    this.#app.update(patch, marks, generated)
     return true
   }
 

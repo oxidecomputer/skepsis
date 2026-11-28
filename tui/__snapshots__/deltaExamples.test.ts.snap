@@ -3,22 +3,22 @@
 exports[`55-unicode-width.diff 1`] = `
 "▌test.txt                                                                                          ┃
  @@ -1,1 +1,1 @@                                                                                   ┃
-     1       -This is an English sentence. This is an English sentence. This is an English sentence┃
-              . This is an English sentence. This is an English sentence.                          ┃
-           1 +This is an English sentence. This is an English sentence. This is an English sentence┃
-              . This is an English sentence. This is an English sentence. some more words          ┃
-     2     2                                                                                       ┃
-     3       -这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语 ┃
-              句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。                         ┃
-           3 +这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语 ┃
-              句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。多点字                   ┃
-           4 +                                                                                     ┃
-           5 +Another line of English                                                              ┃
-           6 +更多一行汉语                                                                         ┃
-           7 +Another line of English                                                              ┃
-           8 +更多一行汉语                                                                         ┃
-           9 +Another line of English                                                              ┃
-          10 +更多一行汉语                                                                         ┃
+    1      -This is an English sentence. This is an English sentence. This is an English sentence. ┃
+            This is an English sentence. This is an English sentence.                              ┃
+         1 +This is an English sentence. This is an English sentence. This is an English sentence. ┃
+            This is an English sentence. This is an English sentence. some more words              ┃
+    2    2                                                                                         ┃
+    3      -这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句 ┃
+            子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。                             ┃
+         3 +这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句 ┃
+            子。这是一个汉语句子。这是一个汉语句子。这是一个汉语句子。多点字                       ┃
+         4 +                                                                                       ┃
+         5 +Another line of English                                                                ┃
+         6 +更多一行汉语                                                                           ┃
+         7 +Another line of English                                                                ┃
+         8 +更多一行汉语                                                                           ┃
+         9 +Another line of English                                                                ┃
+        10 +更多一行汉语                                                                           ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -36,22 +36,22 @@ exports[`55-unicode-width.diff 1`] = `
 exports[`55-unicode-width.diff 2`] = `
 "▌test.txt                                                                                          ┃
  @@ -1,1 +1,1 @@                                                                                   ┃
-     1 -This is an English sentence. This is an E│    1 +This is an English sentence. This is an En┃
-        nglish sentence. This is an English sente│       glish sentence. This is an English sentenc┃
-        nce. This is an English sentence. This is│       e. This is an English sentence. This is an┃
-         an English sentence.                    │        English sentence. some more words        ┃
-     2                                           │    2                                            ┃
-     3 -这是一个汉语句子。这是一个汉语句子。这是 │    3 +这是一个汉语句子。这是一个汉语句子。这是一┃
-        一个汉语句子。这是一个汉语句子。这是一个 │       个汉语句子。这是一个汉语句子。这是一个汉语┃
-        汉语句子。这是一个汉语句子。这是一个汉语 │       句子。这是一个汉语句子。这是一个汉语句子。┃
-        句子。这是一个汉语句子。                 │       这是一个汉语句子。多点字                  ┃
-                                                 │    4 +                                          ┃
-                                                 │    5 +Another line of English                   ┃
-                                                 │    6 +更多一行汉语                              ┃
-                                                 │    7 +Another line of English                   ┃
-                                                 │    8 +更多一行汉语                              ┃
-                                                 │    9 +Another line of English                   ┃
-                                                 │   10 +更多一行汉语                              ┃
+    1 -This is an English sentence. This is an En│   1 +This is an English sentence. This is an Eng┃
+       glish sentence. This is an English sentenc│      lish sentence. This is an English sentence.┃
+       e. This is an English sentence. This is an│       This is an English sentence. This is an En┃
+        English sentence.                        │      glish sentence. some more words            ┃
+    2                                            │   2                                             ┃
+    3 -这是一个汉语句子。这是一个汉语句子。这是一│   3 +这是一个汉语句子。这是一个汉语句子。这是一 ┃
+       个汉语句子。这是一个汉语句子。这是一个汉语│      个汉语句子。这是一个汉语句子。这是一个汉语 ┃
+       句子。这是一个汉语句子。这是一个汉语句子。│      句子。这是一个汉语句子。这是一个汉语句子。 ┃
+       这是一个汉语句子。                        │      这是一个汉语句子。多点字                   ┃
+                                                 │   4 +                                           ┃
+                                                 │   5 +Another line of English                    ┃
+                                                 │   6 +更多一行汉语                               ┃
+                                                 │   7 +Another line of English                    ┃
+                                                 │   8 +更多一行汉语                               ┃
+                                                 │   9 +Another line of English                    ┃
+                                                 │  10 +更多一行汉语                               ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -69,7 +69,7 @@ exports[`55-unicode-width.diff 2`] = `
 exports[`60-submodule.diff 1`] = `
 "▌submodule                                                                                         ┃
  @@ -0,0 +1 @@                                                                                     ┃
-           1 +Subproject commit d1e5a0a43ea6f3e1b0a4c5ac1d4b7c4bdb4fd7c1                           ┃
+         1 +Subproject commit d1e5a0a43ea6f3e1b0a4c5ac1d4b7c4bdb4fd7c1                             ┃
  Submodule submodule contains untracked content                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -102,8 +102,8 @@ exports[`60-submodule.diff 1`] = `
 exports[`60-submodule.diff 2`] = `
 "▌submodule                                                                                         ┃
  @@ -0,0 +1 @@                                                                                     ┃
-                                                 │    1 +Subproject commit d1e5a0a43ea6f3e1b0a4c5ac┃
-                                                 │       1d4b7c4bdb4fd7c1                          ┃
+                                                 │   1 +Subproject commit d1e5a0a43ea6f3e1b0a4c5ac1┃
+                                                 │      d4b7c4bdb4fd7c1                            ┃
  Submodule submodule contains untracked content                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -135,23 +135,23 @@ exports[`60-submodule.diff 2`] = `
 exports[`72-color-moved.diff 1`] = `
 "▌a                                                                                                 ┃
  @@ -3,12 +3,12 @@                                                                                 ┃
-     3     3  1111 1111 1111 1111                                                                  ┃
-     4     4  1111 1111 1111 1111                                                                  ┃
-     5     5                                                                                       ┃
-     6       -2222 2222 2222 2222                                                                  ┃
-     7       -2222 2222 2222 2222                                                                  ┃
-     8       -2222 2222 2222 2222                                                                  ┃
-     9       -2222 2222 2222 2222                                                                  ┃
-    10       -                                                                                     ┃
-    11     6  3333 3333 3333 3333                                                                  ┃
-    12     7  3333 3333 3333 3333                                                                  ┃
-    13     8  3333 3333 3333 3333                                                                  ┃
-    14     9  3333 3333 3333 3333                                                                  ┃
-          10 +                                                                                     ┃
-          11 +2222 2222 2222 2222                                                                  ┃
-          12 +2222 2222 2222 2222                                                                  ┃
-          13 +2222 2222 2222 2222                                                                  ┃
-          14 +2222 2222 2222 2222                                                                  ┃
+    3    3  1111 1111 1111 1111                                                                    ┃
+    4    4  1111 1111 1111 1111                                                                    ┃
+    5    5                                                                                         ┃
+    6      -2222 2222 2222 2222                                                                    ┃
+    7      -2222 2222 2222 2222                                                                    ┃
+    8      -2222 2222 2222 2222                                                                    ┃
+    9      -2222 2222 2222 2222                                                                    ┃
+   10      -                                                                                       ┃
+   11    6  3333 3333 3333 3333                                                                    ┃
+   12    7  3333 3333 3333 3333                                                                    ┃
+   13    8  3333 3333 3333 3333                                                                    ┃
+   14    9  3333 3333 3333 3333                                                                    ┃
+        10 +                                                                                       ┃
+        11 +2222 2222 2222 2222                                                                    ┃
+        12 +2222 2222 2222 2222                                                                    ┃
+        13 +2222 2222 2222 2222                                                                    ┃
+        14 +2222 2222 2222 2222                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -168,23 +168,23 @@ exports[`72-color-moved.diff 1`] = `
 exports[`72-color-moved.diff 2`] = `
 "▌a                                                                                                 ┃
  @@ -3,12 +3,12 @@                                                                                 ┃
-     3  1111 1111 1111 1111                      │    3  1111 1111 1111 1111                       ┃
-     4  1111 1111 1111 1111                      │    4  1111 1111 1111 1111                       ┃
-     5                                           │    5                                            ┃
-     6 -2222 2222 2222 2222                      │                                                 ┃
-     7 -2222 2222 2222 2222                      │                                                 ┃
-     8 -2222 2222 2222 2222                      │                                                 ┃
-     9 -2222 2222 2222 2222                      │                                                 ┃
-    10 -                                         │                                                 ┃
-    11  3333 3333 3333 3333                      │    6  3333 3333 3333 3333                       ┃
-    12  3333 3333 3333 3333                      │    7  3333 3333 3333 3333                       ┃
-    13  3333 3333 3333 3333                      │    8  3333 3333 3333 3333                       ┃
-    14  3333 3333 3333 3333                      │    9  3333 3333 3333 3333                       ┃
-                                                 │   10 +                                          ┃
-                                                 │   11 +2222 2222 2222 2222                       ┃
-                                                 │   12 +2222 2222 2222 2222                       ┃
-                                                 │   13 +2222 2222 2222 2222                       ┃
-                                                 │   14 +2222 2222 2222 2222                       ┃
+    3  1111 1111 1111 1111                       │   3  1111 1111 1111 1111                        ┃
+    4  1111 1111 1111 1111                       │   4  1111 1111 1111 1111                        ┃
+    5                                            │   5                                             ┃
+    6 -2222 2222 2222 2222                       │                                                 ┃
+    7 -2222 2222 2222 2222                       │                                                 ┃
+    8 -2222 2222 2222 2222                       │                                                 ┃
+    9 -2222 2222 2222 2222                       │                                                 ┃
+   10 -                                          │                                                 ┃
+   11  3333 3333 3333 3333                       │   6  3333 3333 3333 3333                        ┃
+   12  3333 3333 3333 3333                       │   7  3333 3333 3333 3333                        ┃
+   13  3333 3333 3333 3333                       │   8  3333 3333 3333 3333                        ┃
+   14  3333 3333 3333 3333                       │   9  3333 3333 3333 3333                        ┃
+                                                 │  10 +                                           ┃
+                                                 │  11 +2222 2222 2222 2222                        ┃
+                                                 │  12 +2222 2222 2222 2222                        ┃
+                                                 │  13 +2222 2222 2222 2222                        ┃
+                                                 │  14 +2222 2222 2222 2222                        ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -201,9 +201,9 @@ exports[`72-color-moved.diff 2`] = `
 exports[`72-color-moved-2.diff 1`] = `
 "▌file.py                                                                                           ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1       -class X: pass                                                                        ┃
-     2     1  class Y: pass                                                                        ┃
-           2 +class X: pass                                                                        ┃
+    1      -class X: pass                                                                          ┃
+    2    1  class Y: pass                                                                          ┃
+         2 +class X: pass                                                                          ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -234,9 +234,9 @@ exports[`72-color-moved-2.diff 1`] = `
 exports[`72-color-moved-2.diff 2`] = `
 "▌file.py                                                                                           ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1 -class X: pass                            │                                                 ┃
-     2  class Y: pass                            │    1  class Y: pass                             ┃
-                                                 │    2 +class X: pass                             ┃
+    1 -class X: pass                             │                                                 ┃
+    2  class Y: pass                             │   1  class Y: pass                              ┃
+                                                 │   2 +class X: pass                              ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -274,10 +274,10 @@ exports[`72-color-moved-3.diff 1`] = `
 ▌src/config.rs                                                                                     ┃
  @@ -400,6 +400,7 @@ fn make_blame_palette(blame_palette: Option<String>, is_light_mode: bool) -> V┃
  ec                                                                                                ┃
-         400 +pub fn user_supplied_option(option: &str, arg_matches: &clap::ArgMatches) -> bool {  ┃
+       400 +pub fn user_supplied_option(option: &str, arg_matches: &clap::ArgMatches) -> bool {    ┃
  @@ -416,29 +433,30 @@ fn make_styles_map(opt: &cli::Opt) -> Option<HashMap<style::AnsiTermStyleEqu┃
  alit                                                                                              ┃
-   416       -pub fn user_supplied_option(option: &str, arg_matches: &clap::ArgMatches) -> bool {  ┃
+  416      -pub fn user_supplied_option(option: &str, arg_matches: &clap::ArgMatches) -> bool {    ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -307,13 +307,13 @@ exports[`72-color-moved-3.diff 2`] = `
 ▌src/config.rs                                                                                     ┃
  @@ -400,6 +400,7 @@ fn make_blame_palette(blame_palette: Option<String>, is_light_mode: bool) -> V┃
  ec                                                                                                ┃
-                                                 │  400 +pub fn user_supplied_option(option: &str, ┃
-                                                 │       arg_matches: &clap::ArgMatches) -> bool { ┃
+                                                 │ 400 +pub fn user_supplied_option(option: &str, a┃
+                                                 │      rg_matches: &clap::ArgMatches) -> bool {   ┃
  @@ -416,29 +433,30 @@ fn make_styles_map(opt: &cli::Opt) -> Option<HashMap<style::AnsiTermStyleEqu┃
  alit                                                                                              ┃
-   416 -pub fn user_supplied_option(option: &str,│                                                 ┃
-         arg_matches: &clap::ArgMatches) -> bool │                                                 ┃
-        {                                        │                                                 ┃
+  416 -pub fn user_supplied_option(option: &str, │                                                 ┃
+       arg_matches: &clap::ArgMatches) -> bool { │                                                 ┃
+                                                                                                   ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -333,9 +333,9 @@ exports[`72-color-moved-3.diff 2`] = `
 exports[`72-color-moved-4.diff 1`] = `
 "▌file.py                                                                                           ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1       -class X: pass  # • unicode                                                           ┃
-     2     1  class Y: pass  # • unicode                                                           ┃
-           2 +class X: pass  # • unicode                                                           ┃
+    1      -class X: pass  # • unicode                                                             ┃
+    2    1  class Y: pass  # • unicode                                                             ┃
+         2 +class X: pass  # • unicode                                                             ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -366,9 +366,9 @@ exports[`72-color-moved-4.diff 1`] = `
 exports[`72-color-moved-4.diff 2`] = `
 "▌file.py                                                                                           ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1 -class X: pass  # • unicode               │                                                 ┃
-     2  class Y: pass  # • unicode               │    1  class Y: pass  # • unicode                ┃
-                                                 │    2 +class X: pass  # • unicode                ┃
+    1 -class X: pass  # • unicode                │                                                 ┃
+    2  class Y: pass  # • unicode                │   1  class Y: pass  # • unicode                 ┃
+                                                 │   2 +class X: pass  # • unicode                 ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -465,17 +465,17 @@ exports[`93-binary.diff 2`] = `
 exports[`119-within-line-edits.diff 1`] = `
 "▌file1.js                                                                                          ┃
  @@ -1,3 +1,3 @@                                                                                   ┃
-     1     1  {                                                                                    ┃
-     2       -    if(g_themeController == nullptr)                                                 ┃
-           2 +    if(g_themeViewModel == nullptr)                                                  ┃
-     3     3      {                                                                                ┃
+    1    1  {                                                                                      ┃
+    2      -    if(g_themeController == nullptr)                                                   ┃
+         2 +    if(g_themeViewModel == nullptr)                                                    ┃
+    3    3      {                                                                                  ┃
                                                                                                    ┃
  file2.js                                                                                          ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1       -myColor = color === control.palette.window ? themeController.themePalette.buttonColor┃
-     2       -                                           : themeController.themePalette.windowColor┃
-           1 +myColor = color === control.palette.window ? themeViewModel.themePalette.basicBase   ┃
-           2 +                                           : themeViewModel.themePalette.windowColor ┃
+    1      -myColor = color === control.palette.window ? themeController.themePalette.buttonColor  ┃
+    2      -                                           : themeController.themePalette.windowColor  ┃
+         1 +myColor = color === control.palette.window ? themeViewModel.themePalette.basicBase     ┃
+         2 +                                           : themeViewModel.themePalette.windowColor   ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -498,18 +498,18 @@ exports[`119-within-line-edits.diff 1`] = `
 exports[`119-within-line-edits.diff 2`] = `
 "▌file1.js                                                                                          ┃
  @@ -1,3 +1,3 @@                                                                                   ┃
-     1  {                                        │    1  {                                         ┃
-     2 -    if(g_themeController == nullptr)     │    2 +    if(g_themeViewModel == nullptr)       ┃
-     3      {                                    │    3      {                                     ┃
+    1  {                                         │   1  {                                          ┃
+    2 -    if(g_themeController == nullptr)      │   2 +    if(g_themeViewModel == nullptr)        ┃
+    3      {                                     │   3      {                                      ┃
                                                                                                    ┃
  file2.js                                                                                          ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1 -myColor = color === control.palette.windo│    1 +myColor = color === control.palette.window┃
-        w ? themeController.themePalette.buttonCo│        ? themeViewModel.themePalette.basicBase  ┃
-        lor                                      │                                                 ┃
-     2 -                                         │    2 +                                          ┃
-          : themeController.themePalette.windowCo│        : themeViewModel.themePalette.windowColor┃
-        lor                                      │                                                 ┃
+    1 -myColor = color === control.palette.window│   1 +myColor = color === control.palette.window ┃
+        ? themeController.themePalette.buttonColo│      ? themeViewModel.themePalette.basicBase    ┃
+       r                                         │                                                 ┃
+    2 -                                          │   2 +                                           ┃
+        : themeController.themePalette.windowColo│      : themeViewModel.themePalette.windowColor  ┃
+       r                                         │                                                 ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -534,9 +534,9 @@ exports[`121-unrecognized-content-before-diff.diff 1`] = `
                                                                                                    ┃
 ▌f.txt                                                                                             ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1     1  one                                                                                  ┃
-     2       -two                                                                                  ┃
-           2 +2                                                                                    ┃
+    1    1  one                                                                                    ┃
+    2      -two                                                                                    ┃
+         2 +2                                                                                      ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -567,9 +567,9 @@ exports[`121-unrecognized-content-before-diff.diff 2`] = `
                                                                                                    ┃
 ▌f.txt                                                                                             ┃
  @@ -1,2 +1,2 @@                                                                                   ┃
-     1  one                                      │    1  one                                       ┃
-     2 -two                                      │                                                 ┃
-                                                 │    2 +2                                         ┃
+    1  one                                       │   1  one                                        ┃
+    2 -two                                       │                                                 ┃
+                                                 │   2 +2                                          ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -597,32 +597,32 @@ exports[`121-unrecognized-content-before-diff.diff 2`] = `
 exports[`125-merge-conflict-1.diff 1`] = `
 "▌src/config.rs                                                                                     ┃
  @@@ -1,4 -1,5 +1,10 @@@                                                                           ┃
-           1 +<<<<<<< Updated upstream                                                             ┃
-           2 +use std::process;                                                                    ┃
-           3 +||||||| constructed merge base                                                       ┃
-           4 +=======                                                                              ┃
-           5 +use std::process;                                                                    ┃
-           6 +                                                                                     ┃
-           7 +>>>>>>> Stashed changes                                                              ┃
-           8  use std::str::FromStr;                                                               ┃
-           9                                                                                       ┃
-          10  use syntect::highlighting::{Color, Style, StyleModifier, Theme, ThemeSet};           ┃
+         1 +<<<<<<< Updated upstream                                                               ┃
+         2 +use std::process;                                                                      ┃
+         3 +||||||| constructed merge base                                                         ┃
+         4 +=======                                                                                ┃
+         5 +use std::process;                                                                      ┃
+         6 +                                                                                       ┃
+         7 +>>>>>>> Stashed changes                                                                ┃
+         8  use std::str::FromStr;                                                                 ┃
+         9                                                                                         ┃
+        10  use syntect::highlighting::{Color, Style, StyleModifier, Theme, ThemeSet};             ┃
  @@@ -78,7 -40,9 +84,15 @@@ pub fn get_config<'a>                                                  ┃
-          84          theme_set,                                                                   ┃
-          85      );                                                                               ┃
-          86                                                                                       ┃
-          87 +<<<<<<< Updated upstream                                                             ┃
-          88 +    let theme = if style::is_no_syntax_highlighting_theme_name(&theme_name) {        ┃
-          89 +||||||| constructed merge base                                                       ┃
-          90 +    let theme = if is_no_syntax_highlighting_theme_name(&theme_name) {               │
-          91 +=======                                                                              │
-          92 +    println!("theme_name: {}", theme_name);                                          │
-          93 +                                                                                     │
-          94 +    let theme = if is_no_syntax_highlighting_theme_name(&theme_name) {               │
-          95 +>>>>>>> Stashed changes                                                              │
-          96          None                                                                         │
-          97      } else {                                                                         │
-          98          Some(&theme_set.themes[&theme_name])                                         │
+        84          theme_set,                                                                     ┃
+        85      );                                                                                 ┃
+        86                                                                                         ┃
+        87 +<<<<<<< Updated upstream                                                               ┃
+        88 +    let theme = if style::is_no_syntax_highlighting_theme_name(&theme_name) {          ┃
+        89 +||||||| constructed merge base                                                         ┃
+        90 +    let theme = if is_no_syntax_highlighting_theme_name(&theme_name) {                 │
+        91 +=======                                                                                │
+        92 +    println!("theme_name: {}", theme_name);                                            │
+        93 +                                                                                       │
+        94 +    let theme = if is_no_syntax_highlighting_theme_name(&theme_name) {                 │
+        95 +>>>>>>> Stashed changes                                                                │
+        96          None                                                                           │
+        97      } else {                                                                           │
+        98          Some(&theme_set.themes[&theme_name])                                           │
  @@@ -190,10 -128,14 +204,14 @@@ fn get_is_light_mode_and_theme_name                               │
  skepsis 1/45  ·  src/config.rs"
 `;
@@ -630,110 +630,110 @@ exports[`125-merge-conflict-1.diff 1`] = `
 exports[`125-merge-conflict-1.diff 2`] = `
 "▌src/config.rs                                                                                     ┃
  @@@ -1,4 -1,5 +1,10 @@@                                                                           ┃
-                                                 │    1 +<<<<<<< Updated upstream                  ┃
-                                                 │    2 +use std::process;                         ┃
-                                                 │    3 +||||||| constructed merge base            ┃
-                                                 │    4 +=======                                   ┃
-                                                 │    5 +use std::process;                         ┃
-                                                 │    6 +                                          ┃
-                                                 │    7 +>>>>>>> Stashed changes                   ┃
-        use std::str::FromStr;                   │    8  use std::str::FromStr;                    ┃
-                                                 │    9                                            ┃
-        use syntect::highlighting::{Color, Style,│   10  use syntect::highlighting::{Color, Style, ┃
-         StyleModifier, Theme, ThemeSet};        │       StyleModifier, Theme, ThemeSet};          ┃
+                                                 │   1 +<<<<<<< Updated upstream                   ┃
+                                                 │   2 +use std::process;                          ┃
+                                                 │   3 +||||||| constructed merge base             ┃
+                                                 │   4 +=======                                    ┃
+                                                 │   5 +use std::process;                          ┃
+                                                 │   6 +                                           ┃
+                                                 │   7 +>>>>>>> Stashed changes                    ┃
+       use std::str::FromStr;                    │   8  use std::str::FromStr;                     ┃
+                                                 │   9                                             ┃
+       use syntect::highlighting::{Color, Style, │  10  use syntect::highlighting::{Color, Style, S┃
+       StyleModifier, Theme, ThemeSet};          │      tyleModifier, Theme, ThemeSet};            ┃
  @@@ -78,7 -40,9 +84,15 @@@ pub fn get_config<'a>                                                  ┃
-                theme_set,                       │   84          theme_set,                        ┃
-            );                                   │   85      );                                    ┃
-                                                 │   86                                            ┃
-                                                 │   87 +<<<<<<< Updated upstream                  │
-                                                 │   88 +    let theme = if style::is_no_syntax_hig│
-                                                 │       hlighting_theme_name(&theme_name) {       │
-                                                 │   89 +||||||| constructed merge base            │
-                                                 │   90 +    let theme = if is_no_syntax_highlighti│
-                                                 │       ng_theme_name(&theme_name) {              │
-                                                 │   91 +=======                                   │
-                                                 │   92 +    println!("theme_name: {}", theme_name)│
-                                                 │       ;                                         │
-                                                 │   93 +                                          │
-                                                 │   94 +    let theme = if is_no_syntax_highlighti│
-                                                 │       ng_theme_name(&theme_name) {              │
+               theme_set,                        │  84          theme_set,                         ┃
+           );                                    │  85      );                                     ┃
+                                                 │  86                                             ┃
+                                                 │  87 +<<<<<<< Updated upstream                   │
+                                                 │  88 +    let theme = if style::is_no_syntax_high│
+                                                 │      lighting_theme_name(&theme_name) {         │
+                                                 │  89 +||||||| constructed merge base             │
+                                                 │  90 +    let theme = if is_no_syntax_highlightin│
+                                                 │      g_theme_name(&theme_name) {                │
+                                                 │  91 +=======                                    │
+                                                 │  92 +    println!("theme_name: {}", theme_name);│
+                                                 │  93 +                                           │
+                                                 │  94 +    let theme = if is_no_syntax_highlightin│
+                                                 │      g_theme_name(&theme_name) {                │
+                                                 │  95 +>>>>>>> Stashed changes                    │
  skepsis 1/43  ·  src/config.rs  ·  side by side"
 `;
 
 exports[`125-merge-conflict-2.diff 1`] = `
 "▌Makefile                                                                                          ┃
  @@@ -4,13 -4,16 +4,37 @@@ build                                                                   ┃
-           4  lint:                                                                                ┃
-           5      cargo clippy                                                                     ┃
-           6                                                                                       ┃
-           7 +<<<<<<< Updated upstream                                                             ┃
-           8 +test: unit-test end-to-end-test                                                      ┃
-           9 +                                                                                     ┃
-          10 +unit-test:                                                                           ┃
-          11 +    cargo test                                                                       ┃
-          12 +                                                                                     ┃
-          13 +end-to-end-test: build                                                               ┃
-          14 +    bash -c "diff -u <(git log -p) <(git log -p | target/release/delta --color-only |┃
-               perl -pe 's/\\e\\[[0-9;]*m//g')"                                                      ┃
-          15 +||||||| constructed merge base                                                       ┃
-          16 +test:                                                                                ┃
-          17 +    cargo test                                                                       ┃
-          18 +    bash -c "diff -u <(git log -p) \\                                                 ┃
-          19 +                     <(git log -p | delta --width variable \\                         ┃
-          20 +                                          --tabs 0 \\                                 ┃
-          21 +                                          --retain-plus-minus-markers \\              ┃
-          22 +                                          --commit-style plain \\                     │
-          23 +                                          --file-style plain \\                       │
-          24 +                                          --hunk-style plain \\                       │
-          25 +                                  | ansifilter)"                                     │
-          26 +=======                                                                              │
-          27 +test:                                                                                │
-          28 +    cargo test --release                                                             │
-          29 +    bash -c "diff -u <(git log -p) \\                                                 │
+         4  lint:                                                                                  ┃
+         5      cargo clippy                                                                       ┃
+         6                                                                                         ┃
+         7 +<<<<<<< Updated upstream                                                               ┃
+         8 +test: unit-test end-to-end-test                                                        ┃
+         9 +                                                                                       ┃
+        10 +unit-test:                                                                             ┃
+        11 +    cargo test                                                                         ┃
+        12 +                                                                                       ┃
+        13 +end-to-end-test: build                                                                 ┃
+        14 +    bash -c "diff -u <(git log -p) <(git log -p | target/release/delta --color-only | p┃
+            erl -pe 's/\\e\\[[0-9;]*m//g')"                                                          ┃
+        15 +||||||| constructed merge base                                                         ┃
+        16 +test:                                                                                  ┃
+        17 +    cargo test                                                                         ┃
+        18 +    bash -c "diff -u <(git log -p) \\                                                   ┃
+        19 +                     <(git log -p | delta --width variable \\                           ┃
+        20 +                                          --tabs 0 \\                                   ┃
+        21 +                                          --retain-plus-minus-markers \\                ┃
+        22 +                                          --commit-style plain \\                       │
+        23 +                                          --file-style plain \\                         │
+        24 +                                          --hunk-style plain \\                         │
+        25 +                                  | ansifilter)"                                       │
+        26 +=======                                                                                │
+        27 +test:                                                                                  │
+        28 +    cargo test --release                                                               │
+        29 +    bash -c "diff -u <(git log -p) \\                                                   │
  skepsis 1/39  ·  Makefile"
 `;
 
 exports[`125-merge-conflict-2.diff 2`] = `
 "▌Makefile                                                                                          ┃
  @@@ -4,13 -4,16 +4,37 @@@ build                                                                   ┃
-        lint:                                    │    4  lint:                                     ┃
-            cargo clippy                         │    5      cargo clippy                          ┃
-                                                 │    6                                            ┃
-                                                 │    7 +<<<<<<< Updated upstream                  ┃
-                                                 │    8 +test: unit-test end-to-end-test           ┃
-                                                 │    9 +                                          ┃
-                                                 │   10 +unit-test:                                ┃
-                                                 │   11 +    cargo test                            ┃
-                                                 │   12 +                                          ┃
-                                                 │   13 +end-to-end-test: build                    ┃
-                                                 │   14 +    bash -c "diff -u <(git log -p) <(git l┃
-                                                 │       og -p | target/release/delta --color-only ┃
-                                                 │       | perl -pe 's/\\e\\[[0-9;]*m//g')"          ┃
-                                                 │   15 +||||||| constructed merge base            ┃
-                                                 │   16 +test:                                     ┃
-                                                 │   17 +    cargo test                            │
-                                                 │   18 +    bash -c "diff -u <(git log -p) \\      │
-                                                 │   19 +                     <(git log -p | delta │
-                                                 │       --width variable \\                        │
-                                                 │   20 +                                          │
-                                                 │       --tabs 0 \\                                │
-                                                 │   21 +                                          │
-                                                 │       --retain-plus-minus-markers \\             │
-                                                 │   22 +                                          │
-                                                 │       --commit-style plain \\                    │
-                                                 │   23 +                                          │
-                                                 │       --file-style plain \\                      │
+       lint:                                     │   4  lint:                                      ┃
+           cargo clippy                          │   5      cargo clippy                           ┃
+                                                 │   6                                             ┃
+                                                 │   7 +<<<<<<< Updated upstream                   ┃
+                                                 │   8 +test: unit-test end-to-end-test            ┃
+                                                 │   9 +                                           ┃
+                                                 │  10 +unit-test:                                 ┃
+                                                 │  11 +    cargo test                             ┃
+                                                 │  12 +                                           ┃
+                                                 │  13 +end-to-end-test: build                     ┃
+                                                 │  14 +    bash -c "diff -u <(git log -p) <(git lo┃
+                                                 │      g -p | target/release/delta --color-only | ┃
+                                                 │      perl -pe 's/\\e\\[[0-9;]*m//g')"             ┃
+                                                 │  15 +||||||| constructed merge base             ┃
+                                                 │  16 +test:                                      ┃
+                                                 │  17 +    cargo test                             │
+                                                 │  18 +    bash -c "diff -u <(git log -p) \\       │
+                                                 │  19 +                     <(git log -p | delta -│
+                                                 │      -width variable \\                          │
+                                                 │  20 +                                          -│
+                                                 │      -tabs 0 \\                                  │
+                                                 │  21 +                                          -│
+                                                 │      -retain-plus-minus-markers \\               │
+                                                 │  22 +                                          -│
+                                                 │      -commit-style plain \\                      │
+                                                 │  23 +                                          -│
+                                                 │      -file-style plain \\                        │
  skepsis 1/39  ·  Makefile  ·  side by side"
 `;
 
 exports[`127-paths-with-spaces--added.diff 1`] = `
 "▌nospace/file2                                                                                     ┃
  @@ -0,0 +1 @@                                                                                     ┃
-           1 +file2 contents                                                                       ┃
+         1 +file2 contents                                                                         ┃
                                                                                                    ┃
  with space/file1                                                                                  ┃
  @@ -0,0 +1 @@                                                                                     ┃
-           1 +file1 contents                                                                       ┃
+         1 +file1 contents                                                                         ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -762,11 +762,11 @@ exports[`127-paths-with-spaces--added.diff 1`] = `
 exports[`127-paths-with-spaces--added.diff 2`] = `
 "▌nospace/file2                                                                                     ┃
  @@ -0,0 +1 @@                                                                                     ┃
-                                                 │    1 +file2 contents                            ┃
+                                                 │   1 +file2 contents                             ┃
                                                                                                    ┃
  with space/file1                                                                                  ┃
  @@ -0,0 +1 @@                                                                                     ┃
-                                                 │    1 +file1 contents                            ┃
+                                                 │   1 +file1 contents                             ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -927,7 +927,7 @@ exports[`128-empty-file.diff 2`] = `
 exports[`139-file-with-space-delimited-dash.diff 1`] = `
 "▌strange - file.txt                                                                                ┃
  @@ -0,0 +1,1 @@                                                                                   ┃
-           1 +test                                                                                 ┃
+         1 +test                                                                                   ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -960,7 +960,7 @@ exports[`139-file-with-space-delimited-dash.diff 1`] = `
 exports[`139-file-with-space-delimited-dash.diff 2`] = `
 "▌strange - file.txt                                                                                ┃
  @@ -0,0 +1,1 @@                                                                                   ┃
-                                                 │    1 +test                                      ┃
+                                                 │   1 +test                                       ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -998,8 +998,8 @@ exports[`140-within-line-edits.diff 1`] = `
                                                                                                    ┃
 ▌file.R                                                                                            ┃
  @@ -1 +1 @@                                                                                       ┃
-     1       -did_emsg = FALSE;                                                                    ┃
-           1 +did_emsg = TRUE;                                                                     ┃
+    1      -did_emsg = FALSE;                                                                      ┃
+         1 +did_emsg = TRUE;                                                                       ┃
                                                                                                    ┃
                                                                                                    ┃
  commit 9a8b7c6                                                                                    ┃
@@ -1009,8 +1009,8 @@ exports[`140-within-line-edits.diff 1`] = `
                                                                                                    ┃
  file.R                                                                                            ┃
  @@ -1 +1 @@                                                                                       ┃
-     1       -did_emsg = FALSE;                                                                    ┃
-           1 +did_emsg == FALSE;                                                                   ┃
+    1      -did_emsg = FALSE;                                                                      ┃
+         1 +did_emsg == FALSE;                                                                     ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1031,7 +1031,7 @@ exports[`140-within-line-edits.diff 2`] = `
                                                                                                    ┃
 ▌file.R                                                                                            ┃
  @@ -1 +1 @@                                                                                       ┃
-     1 -did_emsg = FALSE;                        │    1 +did_emsg = TRUE;                          ┃
+    1 -did_emsg = FALSE;                         │   1 +did_emsg = TRUE;                           ┃
                                                                                                    ┃
                                                                                                    ┃
  commit 9a8b7c6                                                                                    ┃
@@ -1041,7 +1041,7 @@ exports[`140-within-line-edits.diff 2`] = `
                                                                                                    ┃
  file.R                                                                                            ┃
  @@ -1 +1 @@                                                                                       ┃
-     1 -did_emsg = FALSE;                        │    1 +did_emsg == FALSE;                        ┃
+    1 -did_emsg = FALSE;                         │   1 +did_emsg == FALSE;                         ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1059,12 +1059,12 @@ exports[`140-within-line-edits.diff 2`] = `
 exports[`140-within-line-edits-counter-example.diff 1`] = `
 "▌file                                                                                              ┃
  @@ -1,3 +1,3 @@                                                                                   ┃
-     1       -aaaa a aaa                                                                           ┃
-     2       -bbbb b bbb                                                                           ┃
-     3       -cccc c ccc                                                                           ┃
-           1 +bbbb ! bbb                                                                           ┃
-           2 +dddd d ddd                                                                           ┃
-           3 +cccc ! ccc                                                                           ┃
+    1      -aaaa a aaa                                                                             ┃
+    2      -bbbb b bbb                                                                             ┃
+    3      -cccc c ccc                                                                             ┃
+         1 +bbbb ! bbb                                                                             ┃
+         2 +dddd d ddd                                                                             ┃
+         3 +cccc ! ccc                                                                             ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1092,10 +1092,10 @@ exports[`140-within-line-edits-counter-example.diff 1`] = `
 exports[`140-within-line-edits-counter-example.diff 2`] = `
 "▌file                                                                                              ┃
  @@ -1,3 +1,3 @@                                                                                   ┃
-     1 -aaaa a aaa                               │                                                 ┃
-     2 -bbbb b bbb                               │    1 +bbbb ! bbb                                ┃
-                                                 │    2 +dddd d ddd                                ┃
-     3 -cccc c ccc                               │    3 +cccc ! ccc                                ┃
+    1 -aaaa a aaa                                │                                                 ┃
+    2 -bbbb b bbb                                │   1 +bbbb ! bbb                                 ┃
+                                                 │   2 +dddd d ddd                                 ┃
+    3 -cccc c ccc                                │   3 +cccc ! ccc                                 ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1125,149 +1125,149 @@ exports[`140-within-line-edits-counter-example.diff 2`] = `
 exports[`189-merge-conflict.1.diff 1`] = `
 "▌src/handlers/merge_conflict.rs                                                                    ┃
  @@@ -88,8 -88,10 +88,20 @@@ fn paint_buffered_merge_conflict_lines                                ┃
-          88          .map(|s| (s.to_string(), State::HunkMinus(None, None)))                      ┃
-          89          .collect();                                                                  ┃
-          90      for plus_lines in &[&lines[Ours], &lines[Theirs]] {                              ┃
-          91 +<<<<<<< HEAD                                                                         ┃
-          92 +        let plus_lines = plus_lines.iter().collect();                                ┃
-          93 +        let a = 1;                                                                   ┃
-          94 +||||||| cf306705                                                                     ┃
-          95 +        let plus_lines = plus_lines                                                  ┃
-          96 +            .iter()                                                                  ┃
-          97 +            .map(|s| (s.to_string(), State::HunkMinus(None, None)))                  ┃
-          98 +            .collect();                                                              ┃
-          99 +=======                                                                              ┃
-         100 +        let plus_lines = plus_lines                                                  ┃
-         101 +            .iter()                                                                  ┃
-         102 +            .map(|s| (s.to_string(), State::HunkMinus(None, Some(7))))               ┃
-         103 +            .collect();                                                              ┃
-         104 +>>>>>>> z-189-combined-diff-and-conflicts-merge-conflict-branch-2                    ┃
-         105          paint::paint_minus_and_plus_lines(                                           ┃
-         106              MinusPlus::new(&minus_lines, &plus_lines),                               ┃
-         107              line_numbers_data,                                                       ┃
+        88          .map(|s| (s.to_string(), State::HunkMinus(None, None)))                        ┃
+        89          .collect();                                                                    ┃
+        90      for plus_lines in &[&lines[Ours], &lines[Theirs]] {                                ┃
+        91 +<<<<<<< HEAD                                                                           ┃
+        92 +        let plus_lines = plus_lines.iter().collect();                                  ┃
+        93 +        let a = 1;                                                                     ┃
+        94 +||||||| cf306705                                                                       ┃
+        95 +        let plus_lines = plus_lines                                                    ┃
+        96 +            .iter()                                                                    ┃
+        97 +            .map(|s| (s.to_string(), State::HunkMinus(None, None)))                    ┃
+        98 +            .collect();                                                                ┃
+        99 +=======                                                                                ┃
+       100 +        let plus_lines = plus_lines                                                    ┃
+       101 +            .iter()                                                                    ┃
+       102 +            .map(|s| (s.to_string(), State::HunkMinus(None, Some(7))))                 ┃
+       103 +            .collect();                                                                ┃
+       104 +>>>>>>> z-189-combined-diff-and-conflicts-merge-conflict-branch-2                      ┃
+       105          paint::paint_minus_and_plus_lines(                                             ┃
+       106              MinusPlus::new(&minus_lines, &plus_lines),                                 ┃
+       107              line_numbers_data,                                                         ┃
  @@@ -97,7 -99,7 +109,12 @@@                                                                       ┃
-         109              output_buffer,                                                           ┃
-         110              config,                                                                  ┃
-         111          );                                                                           │
-         112 +<<<<<<< HEAD                                                                         │
-         113 +        let b = 2;                                                                   │
-         114 +||||||| cf306705                                                                     │
+       109              output_buffer,                                                             ┃
+       110              config,                                                                    ┃
+       111          );                                                                             │
+       112 +<<<<<<< HEAD                                                                           │
+       113 +        let b = 2;                                                                     │
+       114 +||||||| cf306705                                                                       │
  skepsis 1/35  ·  src/handlers/merge_conflict.rs"
 `;
 
 exports[`189-merge-conflict.1.diff 2`] = `
 "▌src/handlers/merge_conflict.rs                                                                    ┃
  @@@ -88,8 -88,10 +88,20 @@@ fn paint_buffered_merge_conflict_lines                                ┃
-                .map(|s| (s.to_string(), State::H│   88          .map(|s| (s.to_string(), State::Hu┃
-        unkMinus(None, None)))                   │       nkMinus(None, None)))                     ┃
-                .collect();                      │   89          .collect();                       ┃
-            for plus_lines in &[&lines[Ours], &li│   90      for plus_lines in &[&lines[Ours], &lin┃
-        nes[Theirs]] {                           │       es[Theirs]] {                             ┃
-                                                 │   91 +<<<<<<< HEAD                              ┃
-                                                 │   92 +        let plus_lines = plus_lines.iter()┃
-                                                 │       .collect();                               ┃
-                                                 │   93 +        let a = 1;                        ┃
-                                                 │   94 +||||||| cf306705                          ┃
-                                                 │   95 +        let plus_lines = plus_lines       ┃
-                                                 │   96 +            .iter()                       ┃
-                                                 │   97 +            .map(|s| (s.to_string(), State┃
-                                                 │       ::HunkMinus(None, None)))                 ┃
-                                                 │   98 +            .collect();                   ┃
-                                                 │   99 +=======                                   ┃
-                                                 │  100 +        let plus_lines = plus_lines       │
-                                                 │  101 +            .iter()                       │
-                                                 │  102 +            .map(|s| (s.to_string(), State│
-                                                 │       ::HunkMinus(None, Some(7))))              │
-                                                 │  103 +            .collect();                   │
-                                                 │  104 +>>>>>>> z-189-combined-diff-and-conflicts-│
-                                                 │       merge-conflict-branch-2                   │
-                paint::paint_minus_and_plus_lines│  105          paint::paint_minus_and_plus_lines(│
-        (                                        │                                                 │
-                    MinusPlus::new(&minus_lines, │  106              MinusPlus::new(&minus_lines, &│
-        &plus_lines),                            │       plus_lines),                              │
+               .map(|s| (s.to_string(), State::Hu│  88          .map(|s| (s.to_string(), State::Hun┃
+       nkMinus(None, None)))                     │      kMinus(None, None)))                       ┃
+               .collect();                       │  89          .collect();                        ┃
+           for plus_lines in &[&lines[Ours], &lin│  90      for plus_lines in &[&lines[Ours], &line┃
+       es[Theirs]] {                             │      s[Theirs]] {                               ┃
+                                                 │  91 +<<<<<<< HEAD                               ┃
+                                                 │  92 +        let plus_lines = plus_lines.iter().┃
+                                                 │      collect();                                 ┃
+                                                 │  93 +        let a = 1;                         ┃
+                                                 │  94 +||||||| cf306705                           ┃
+                                                 │  95 +        let plus_lines = plus_lines        ┃
+                                                 │  96 +            .iter()                        ┃
+                                                 │  97 +            .map(|s| (s.to_string(), State:┃
+                                                 │      :HunkMinus(None, None)))                   ┃
+                                                 │  98 +            .collect();                    ┃
+                                                 │  99 +=======                                    ┃
+                                                 │ 100 +        let plus_lines = plus_lines        ┃
+                                                 │ 101 +            .iter()                        │
+                                                 │ 102 +            .map(|s| (s.to_string(), State:│
+                                                 │      :HunkMinus(None, Some(7))))                │
+                                                 │ 103 +            .collect();                    │
+                                                 │ 104 +>>>>>>> z-189-combined-diff-and-conflicts-m│
+                                                 │      erge-conflict-branch-2                     │
+               paint::paint_minus_and_plus_lines(│ 105          paint::paint_minus_and_plus_lines( │
+                   MinusPlus::new(&minus_lines, &│ 106              MinusPlus::new(&minus_lines, &p│
+       plus_lines),                              │      lus_lines),                                │
+                   line_numbers_data,            │ 107              line_numbers_data,             │
  skepsis 1/35  ·  src/handlers/merge_conflict.rs  ·  side by side"
 `;
 
 exports[`189-merge-conflict.3.diff 1`] = `
 "▌Makefile                                                                                          ┃
  @@@ -4,13 -4,16 +4,37 @@@ build                                                                   ┃
-           4  lint:                                                                                ┃
-           5      cargo clippy                                                                     ┃
-           6                                                                                       ┃
-           7 +<<<<<<< Updated upstream                                                             ┃
-           8 +test: unit-test end-to-end-test                                                      ┃
-           9 +                                                                                     ┃
-          10 +unit-test:                                                                           ┃
-          11 +    cargo test                                                                       ┃
-          12 +                                                                                     ┃
-          13 +end-to-end-test: build                                                               ┃
-          14 +    bash -c "diff -u <(git log -p) <(git log -p | target/release/delta --color-only |┃
-               perl -pe 's/\\e\\[[0-9;]*m//g')"                                                      ┃
-          15 +||||||| constructed merge base                                                       ┃
-          16 +test:                                                                                ┃
-          17 +    cargo test                                                                       ┃
-          18 +    bash -c "diff -u <(git log -p) \\                                                 ┃
-          19 +                     <(git log -p | delta --width variable \\                         ┃
-          20 +                                          --tabs 0 \\                                 ┃
-          21 +                                          --retain-plus-minus-markers \\              ┃
-          22 +                                          --commit-style plain \\                     ┃
-          23 +                                          --file-style plain \\                       │
-          24 +                                          --hunk-style plain \\                       │
-          25 +                                  | ansifilter)" ++=======                           │
-          26 +test:                                                                                │
-          27 +    cargo test --release                                                             │
-          28 +    bash -c "diff -u <(git log -p) \\                                                 │
-          29 +                     <(git log -p | target/release/delta --width variable \\          │
+         4  lint:                                                                                  ┃
+         5      cargo clippy                                                                       ┃
+         6                                                                                         ┃
+         7 +<<<<<<< Updated upstream                                                               ┃
+         8 +test: unit-test end-to-end-test                                                        ┃
+         9 +                                                                                       ┃
+        10 +unit-test:                                                                             ┃
+        11 +    cargo test                                                                         ┃
+        12 +                                                                                       ┃
+        13 +end-to-end-test: build                                                                 ┃
+        14 +    bash -c "diff -u <(git log -p) <(git log -p | target/release/delta --color-only | p┃
+            erl -pe 's/\\e\\[[0-9;]*m//g')"                                                          ┃
+        15 +||||||| constructed merge base                                                         ┃
+        16 +test:                                                                                  ┃
+        17 +    cargo test                                                                         ┃
+        18 +    bash -c "diff -u <(git log -p) \\                                                   ┃
+        19 +                     <(git log -p | delta --width variable \\                           ┃
+        20 +                                          --tabs 0 \\                                   ┃
+        21 +                                          --retain-plus-minus-markers \\                ┃
+        22 +                                          --commit-style plain \\                       ┃
+        23 +                                          --file-style plain \\                         │
+        24 +                                          --hunk-style plain \\                         │
+        25 +                                  | ansifilter)" ++=======                             │
+        26 +test:                                                                                  │
+        27 +    cargo test --release                                                               │
+        28 +    bash -c "diff -u <(git log -p) \\                                                   │
+        29 +                     <(git log -p | target/release/delta --width variable \\            │
  skepsis 1/38  ·  Makefile"
 `;
 
 exports[`189-merge-conflict.3.diff 2`] = `
 "▌Makefile                                                                                          ┃
  @@@ -4,13 -4,16 +4,37 @@@ build                                                                   ┃
-        lint:                                    │    4  lint:                                     ┃
-            cargo clippy                         │    5      cargo clippy                          ┃
-                                                 │    6                                            ┃
-                                                 │    7 +<<<<<<< Updated upstream                  ┃
-                                                 │    8 +test: unit-test end-to-end-test           ┃
-                                                 │    9 +                                          ┃
-                                                 │   10 +unit-test:                                ┃
-                                                 │   11 +    cargo test                            ┃
-                                                 │   12 +                                          ┃
-                                                 │   13 +end-to-end-test: build                    ┃
-                                                 │   14 +    bash -c "diff -u <(git log -p) <(git l┃
-                                                 │       og -p | target/release/delta --color-only ┃
-                                                 │       | perl -pe 's/\\e\\[[0-9;]*m//g')"          ┃
-                                                 │   15 +||||||| constructed merge base            ┃
-                                                 │   16 +test:                                     ┃
-                                                 │   17 +    cargo test                            │
-                                                 │   18 +    bash -c "diff -u <(git log -p) \\      │
-                                                 │   19 +                     <(git log -p | delta │
-                                                 │       --width variable \\                        │
-                                                 │   20 +                                          │
-                                                 │       --tabs 0 \\                                │
-                                                 │   21 +                                          │
-                                                 │       --retain-plus-minus-markers \\             │
-                                                 │   22 +                                          │
-                                                 │       --commit-style plain \\                    │
-                                                 │   23 +                                          │
-                                                 │       --file-style plain \\                      │
+       lint:                                     │   4  lint:                                      ┃
+           cargo clippy                          │   5      cargo clippy                           ┃
+                                                 │   6                                             ┃
+                                                 │   7 +<<<<<<< Updated upstream                   ┃
+                                                 │   8 +test: unit-test end-to-end-test            ┃
+                                                 │   9 +                                           ┃
+                                                 │  10 +unit-test:                                 ┃
+                                                 │  11 +    cargo test                             ┃
+                                                 │  12 +                                           ┃
+                                                 │  13 +end-to-end-test: build                     ┃
+                                                 │  14 +    bash -c "diff -u <(git log -p) <(git lo┃
+                                                 │      g -p | target/release/delta --color-only | ┃
+                                                 │      perl -pe 's/\\e\\[[0-9;]*m//g')"             ┃
+                                                 │  15 +||||||| constructed merge base             ┃
+                                                 │  16 +test:                                      ┃
+                                                 │  17 +    cargo test                             │
+                                                 │  18 +    bash -c "diff -u <(git log -p) \\       │
+                                                 │  19 +                     <(git log -p | delta -│
+                                                 │      -width variable \\                          │
+                                                 │  20 +                                          -│
+                                                 │      -tabs 0 \\                                  │
+                                                 │  21 +                                          -│
+                                                 │      -retain-plus-minus-markers \\               │
+                                                 │  22 +                                          -│
+                                                 │      -commit-style plain \\                      │
+                                                 │  23 +                                          -│
+                                                 │      -file-style plain \\                        │
  skepsis 1/38  ·  Makefile  ·  side by side"
 `;
 
 exports[`189-merge-conflict.4.diff 1`] = `
 "▌src/handlers/merge_conflict.rs                                                                    ┃
  @@@ -5,7 -5,7 +5,11 @@@ use crate::utils::process                                                 ┃
-           5  impl<'a> StateMachine<'a> {                                                          ┃
-           6      pub fn handle_merge_conflict_line(&mut self) -> std::io::Result<bool> {          ┃
-           7          self.painter.emit()?;                                                        ┃
-           8 +<<<<<<< HEAD                                                                         ┃
-           9 +        // hello                                                                     ┃
-          10 +=======                                                                              ┃
-          11 +        // bye                                                                       ┃
-          12 +>>>>>>> b                                                                            ┃
-          13          let mut handled_line = false;                                                ┃
-          14          if matches!(self.state, State::Unknown) {                                    ┃
-          15              if let Some(process::CallingProcess::GitShow(_, extension)) =            ┃
+         5  impl<'a> StateMachine<'a> {                                                            ┃
+         6      pub fn handle_merge_conflict_line(&mut self) -> std::io::Result<bool> {            ┃
+         7          self.painter.emit()?;                                                          ┃
+         8 +<<<<<<< HEAD                                                                           ┃
+         9 +        // hello                                                                       ┃
+        10 +=======                                                                                ┃
+        11 +        // bye                                                                         ┃
+        12 +>>>>>>> b                                                                              ┃
+        13          let mut handled_line = false;                                                  ┃
+        14          if matches!(self.state, State::Unknown) {                                      ┃
+        15              if let Some(process::CallingProcess::GitShow(_, extension)) =              ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1290,20 +1290,20 @@ exports[`189-merge-conflict.4.diff 1`] = `
 exports[`189-merge-conflict.4.diff 2`] = `
 "▌src/handlers/merge_conflict.rs                                                                    ┃
  @@@ -5,7 -5,7 +5,11 @@@ use crate::utils::process                                                 ┃
-        impl<'a> StateMachine<'a> {              │    5  impl<'a> StateMachine<'a> {               ┃
-            pub fn handle_merge_conflict_line(&mu│    6      pub fn handle_merge_conflict_line(&mut┃
-        t self) -> std::io::Result<bool> {       │        self) -> std::io::Result<bool> {         ┃
-                self.painter.emit()?;            │    7          self.painter.emit()?;             ┃
-                                                 │    8 +<<<<<<< HEAD                              ┃
-                                                 │    9 +        // hello                          ┃
-                                                 │   10 +=======                                   ┃
-                                                 │   11 +        // bye                            ┃
-                                                 │   12 +>>>>>>> b                                 ┃
-                let mut handled_line = false;    │   13          let mut handled_line = false;     ┃
-                if matches!(self.state, State::Un│   14          if matches!(self.state, State::Unk┃
-        known) {                                 │       nown) {                                   ┃
-                    if let Some(process::CallingP│   15              if let Some(process::CallingPr┃
-        rocess::GitShow(_, extension)) =         │       ocess::GitShow(_, extension)) =           ┃
+       impl<'a> StateMachine<'a> {               │   5  impl<'a> StateMachine<'a> {                ┃
+           pub fn handle_merge_conflict_line(&mut│   6      pub fn handle_merge_conflict_line(&mut ┃
+        self) -> std::io::Result<bool> {         │      self) -> std::io::Result<bool> {           ┃
+               self.painter.emit()?;             │   7          self.painter.emit()?;              ┃
+                                                 │   8 +<<<<<<< HEAD                               ┃
+                                                 │   9 +        // hello                           ┃
+                                                 │  10 +=======                                    ┃
+                                                 │  11 +        // bye                             ┃
+                                                 │  12 +>>>>>>> b                                  ┃
+               let mut handled_line = false;     │  13          let mut handled_line = false;      ┃
+               if matches!(self.state, State::Unk│  14          if matches!(self.state, State::Unkn┃
+       nown) {                                   │      own) {                                     ┃
+                   if let Some(process::CallingPr│  15              if let Some(process::CallingPro┃
+       ocess::GitShow(_, extension)) =           │      cess::GitShow(_, extension)) =             ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1323,18 +1323,18 @@ exports[`189-merge-conflict.4.diff 2`] = `
 exports[`189-merge-conflict.5.diff 1`] = `
 "▌src/handlers/merge_conflict.rs                                                                    ┃
  @@@ -5,7 -5,7 +5,12 @@@ use crate::utils::process                                                 ┃
-           5  impl<'a> StateMachine<'a> {                                                          ┃
-           6      pub fn handle_merge_conflict_line(&mut self) -> std::io::Result<bool> {          ┃
-           7          self.painter.emit()?;                                                        ┃
-           8 +<<<<<<< HEAD                                                                         ┃
-           9 +        // hello                                                                     ┃
-          10 +||||||| e641341d                                                                     ┃
-          11 +=======                                                                              ┃
-          12 +        // bye                                                                       ┃
-          13 +>>>>>>> b                                                                            ┃
-          14          let mut handled_line = false;                                                ┃
-          15          if matches!(self.state, State::Unknown) {                                    ┃
-          16              if let Some(process::CallingProcess::GitShow(_, extension)) =            ┃
+         5  impl<'a> StateMachine<'a> {                                                            ┃
+         6      pub fn handle_merge_conflict_line(&mut self) -> std::io::Result<bool> {            ┃
+         7          self.painter.emit()?;                                                          ┃
+         8 +<<<<<<< HEAD                                                                           ┃
+         9 +        // hello                                                                       ┃
+        10 +||||||| e641341d                                                                       ┃
+        11 +=======                                                                                ┃
+        12 +        // bye                                                                         ┃
+        13 +>>>>>>> b                                                                              ┃
+        14          let mut handled_line = false;                                                  ┃
+        15          if matches!(self.state, State::Unknown) {                                      ┃
+        16              if let Some(process::CallingProcess::GitShow(_, extension)) =              ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1356,21 +1356,21 @@ exports[`189-merge-conflict.5.diff 1`] = `
 exports[`189-merge-conflict.5.diff 2`] = `
 "▌src/handlers/merge_conflict.rs                                                                    ┃
  @@@ -5,7 -5,7 +5,12 @@@ use crate::utils::process                                                 ┃
-        impl<'a> StateMachine<'a> {              │    5  impl<'a> StateMachine<'a> {               ┃
-            pub fn handle_merge_conflict_line(&mu│    6      pub fn handle_merge_conflict_line(&mut┃
-        t self) -> std::io::Result<bool> {       │        self) -> std::io::Result<bool> {         ┃
-                self.painter.emit()?;            │    7          self.painter.emit()?;             ┃
-                                                 │    8 +<<<<<<< HEAD                              ┃
-                                                 │    9 +        // hello                          ┃
-                                                 │   10 +||||||| e641341d                          ┃
-                                                 │   11 +=======                                   ┃
-                                                 │   12 +        // bye                            ┃
-                                                 │   13 +>>>>>>> b                                 ┃
-                let mut handled_line = false;    │   14          let mut handled_line = false;     ┃
-                if matches!(self.state, State::Un│   15          if matches!(self.state, State::Unk┃
-        known) {                                 │       nown) {                                   ┃
-                    if let Some(process::CallingP│   16              if let Some(process::CallingPr┃
-        rocess::GitShow(_, extension)) =         │       ocess::GitShow(_, extension)) =           ┃
+       impl<'a> StateMachine<'a> {               │   5  impl<'a> StateMachine<'a> {                ┃
+           pub fn handle_merge_conflict_line(&mut│   6      pub fn handle_merge_conflict_line(&mut ┃
+        self) -> std::io::Result<bool> {         │      self) -> std::io::Result<bool> {           ┃
+               self.painter.emit()?;             │   7          self.painter.emit()?;              ┃
+                                                 │   8 +<<<<<<< HEAD                               ┃
+                                                 │   9 +        // hello                           ┃
+                                                 │  10 +||||||| e641341d                           ┃
+                                                 │  11 +=======                                    ┃
+                                                 │  12 +        // bye                             ┃
+                                                 │  13 +>>>>>>> b                                  ┃
+               let mut handled_line = false;     │  14          let mut handled_line = false;      ┃
+               if matches!(self.state, State::Unk│  15          if matches!(self.state, State::Unkn┃
+       nown) {                                   │      own) {                                     ┃
+                   if let Some(process::CallingPr│  16              if let Some(process::CallingPro┃
+       ocess::GitShow(_, extension)) =           │      cess::GitShow(_, extension)) =             ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1389,20 +1389,20 @@ exports[`189-merge-conflict.5.diff 2`] = `
 exports[`205-highlight-bug.diff 1`] = `
 "▌diff-test.txt                                                                                     ┃
  @@ -1,6 +1,10 @@                                                                                  ┃
-     1       -foo                                                                                  ┃
-           1 +foo yeah                                                                             ┃
-     2     2      bar                                                                              ┃
-     3       -return parent_names + [self.tree_name.value]                                         ┃
-           3 +parent_names += (self.tree_name.value,)                                              ┃
-           4 +if include_module_names:                                                             ┃
-           5 +    skdjfh                                                                           ┃
-           6 +    kjlkfjs                                                                          ┃
-           7 +return parent_names                                                                  ┃
-     4     8                                                                                       ┃
-     5       -foo                                                                                  ┃
-     6       -bar                                                                                  ┃
-           9 +foo-one                                                                              ┃
-          10 +bar-two                                                                              ┃
+    1      -foo                                                                                    ┃
+         1 +foo yeah                                                                               ┃
+    2    2      bar                                                                                ┃
+    3      -return parent_names + [self.tree_name.value]                                           ┃
+         3 +parent_names += (self.tree_name.value,)                                                ┃
+         4 +if include_module_names:                                                               ┃
+         5 +    skdjfh                                                                             ┃
+         6 +    kjlkfjs                                                                            ┃
+         7 +return parent_names                                                                    ┃
+    4    8                                                                                         ┃
+    5      -foo                                                                                    ┃
+    6      -bar                                                                                    ┃
+         9 +foo-one                                                                                ┃
+        10 +bar-two                                                                                ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1422,17 +1422,17 @@ exports[`205-highlight-bug.diff 1`] = `
 exports[`205-highlight-bug.diff 2`] = `
 "▌diff-test.txt                                                                                     ┃
  @@ -1,6 +1,10 @@                                                                                  ┃
-     1 -foo                                      │    1 +foo yeah                                  ┃
-     2      bar                                  │    2      bar                                   ┃
-     3 -return parent_names + [self.tree_name.val│    3 +parent_names += (self.tree_name.value,)   ┃
-        ue]                                      │                                                 ┃
-                                                 │    4 +if include_module_names:                  ┃
-                                                 │    5 +    skdjfh                                ┃
-                                                 │    6 +    kjlkfjs                               ┃
-                                                 │    7 +return parent_names                       ┃
-     4                                           │    8                                            ┃
-     5 -foo                                      │    9 +foo-one                                   ┃
-     6 -bar                                      │   10 +bar-two                                   ┃
+    1 -foo                                       │   1 +foo yeah                                   ┃
+    2      bar                                   │   2      bar                                    ┃
+    3 -return parent_names + [self.tree_name.valu│   3 +parent_names += (self.tree_name.value,)    ┃
+       e]                                        │                                                 ┃
+                                                 │   4 +if include_module_names:                   ┃
+                                                 │   5 +    skdjfh                                 ┃
+                                                 │   6 +    kjlkfjs                                ┃
+                                                 │   7 +return parent_names                        ┃
+    4                                            │   8                                             ┃
+    5 -foo                                       │   9 +foo-one                                    ┃
+    6 -bar                                       │  10 +bar-two                                    ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1455,8 +1455,8 @@ exports[`205-highlight-bug.diff 2`] = `
 exports[`205-highlight-bug-1.diff 1`] = `
 "▌b                                                                                                 ┃
  @@ -1 +1 @@                                                                                       ┃
-     1       -return parent_names                                                                  ┃
-           1 +parent_names                                                                         ┃
+    1      -return parent_names                                                                    ┃
+         1 +parent_names                                                                           ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1488,7 +1488,7 @@ exports[`205-highlight-bug-1.diff 1`] = `
 exports[`205-highlight-bug-1.diff 2`] = `
 "▌b                                                                                                 ┃
  @@ -1 +1 @@                                                                                       ┃
-     1 -return parent_names                      │    1 +parent_names                              ┃
+    1 -return parent_names                       │   1 +parent_names                               ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1521,8 +1521,8 @@ exports[`205-highlight-bug-1.diff 2`] = `
 exports[`205-highlight-bug-2.diff 1`] = `
 "▌diff-test.txt                                                                                     ┃
  @@ -1,1 +1,1 @@                                                                                   ┃
-     1       - [                                                                                   ┃
-           1 += (                                                                                  ┃
+    1      - [                                                                                     ┃
+         1 += (                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1554,8 +1554,8 @@ exports[`205-highlight-bug-2.diff 1`] = `
 exports[`205-highlight-bug-2.diff 2`] = `
 "▌diff-test.txt                                                                                     ┃
  @@ -1,1 +1,1 @@                                                                                   ┃
-     1 - [                                       │                                                 ┃
-                                                 │    1 += (                                       ┃
+    1 - [                                        │                                                 ┃
+                                                 │   1 += (                                        ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1587,13 +1587,13 @@ exports[`205-highlight-bug-2.diff 2`] = `
 exports[`308-side-by-side-tabs.diff 1`] = `
 "▌.config/git/config                                                                                ┃
  @@ -26,7 +21,6 @@                                                                                 ┃
-    26    21      # Show summary of changes to submodules. See also:                               ┃
-    27    22      # https://git-scm.com/book/en/v2/Git-Tools-Submodules                            ┃
-    28    23      submoduleSummary = true                                                          ┃
-    29       -    showStash = true                                                                 ┃
-    30    24                                                                                       ┃
-    31    25  [diff]                                                                               ┃
-    32    26      tool = vimdiff                                                                   ┃
+   26   21      # Show summary of changes to submodules. See also:                                 ┃
+   27   22      # https://git-scm.com/book/en/v2/Git-Tools-Submodules                              ┃
+   28   23      submoduleSummary = true                                                            ┃
+   29      -    showStash = true                                                                   ┃
+   30   24                                                                                         ┃
+   31   25  [diff]                                                                                 ┃
+   32   26      tool = vimdiff                                                                     ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1620,15 +1620,15 @@ exports[`308-side-by-side-tabs.diff 1`] = `
 exports[`308-side-by-side-tabs.diff 2`] = `
 "▌.config/git/config                                                                                ┃
  @@ -26,7 +21,6 @@                                                                                 ┃
-    26      # Show summary of changes to submodul│   21      # Show summary of changes to submodule┃
-        es. See also:                            │       s. See also:                              ┃
-    27      # https://git-scm.com/book/en/v2/Git-│   22      # https://git-scm.com/book/en/v2/Git-T┃
-        Tools-Submodules                         │       ools-Submodules                           ┃
-    28      submoduleSummary = true              │   23      submoduleSummary = true               ┃
-    29 -    showStash = true                     │                                                 ┃
-    30                                           │   24                                            ┃
-    31  [diff]                                   │   25  [diff]                                    ┃
-    32      tool = vimdiff                       │   26      tool = vimdiff                        ┃
+   26      # Show summary of changes to submodule│  21      # Show summary of changes to submodules┃
+       s. See also:                              │      . See also:                                ┃
+   27      # https://git-scm.com/book/en/v2/Git-T│  22      # https://git-scm.com/book/en/v2/Git-To┃
+       ools-Submodules                           │      ols-Submodules                             ┃
+   28      submoduleSummary = true               │  23      submoduleSummary = true                ┃
+   29 -    showStash = true                      │                                                 ┃
+   30                                            │  24                                             ┃
+   31  [diff]                                    │  25  [diff]                                     ┃
+   32      tool = vimdiff                        │  26      tool = vimdiff                         ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1659,19 +1659,19 @@ exports[`345-keep-plus-minus-markers.diff 1`] = `
                                                                                                    ┃
 ▌Person.java                                                                                       ┃
  @@ -3,6 +3,11 @@ import lombok.NonNull;                                                           ┃
-     3     3                                                                                       ┃
-     4     4  @Data                                                                                ┃
-     5     5  public class Person {                                                                ┃
-     6       -           private Long id;                                                          ┃
-     7       -  @NonNull private String name;                                                      │
-           6 +  private Long id;                                                                   │
-           7 +  @Data                                                                              │
-           8 +  public class Name {                                                                │
-           9 +    @NonNull private String first;                                                   │
-          10 +    @NonNull private String last;                                                    │
-          11 +  }                                                                                  │
-          12 +  @NonNull private Name name;                                                        │
-     8    13  }                                                                                    │
+    3    3                                                                                         ┃
+    4    4  @Data                                                                                  ┃
+    5    5  public class Person {                                                                  ┃
+    6      -           private Long id;                                                            ┃
+    7      -  @NonNull private String name;                                                        │
+         6 +  private Long id;                                                                     │
+         7 +  @Data                                                                                │
+         8 +  public class Name {                                                                  │
+         9 +    @NonNull private String first;                                                     │
+        10 +    @NonNull private String last;                                                      │
+        11 +  }                                                                                    │
+        12 +  @NonNull private Name name;                                                          │
+    8   13  }                                                                                      │
                                                                                                    │
                                                                                                    │
  commit f94abd9a5d883bcf2bdee4ff735f1c3a62cc9346                                                   │
@@ -1692,17 +1692,17 @@ exports[`345-keep-plus-minus-markers.diff 2`] = `
                                                                                                    ┃
 ▌Person.java                                                                                       ┃
  @@ -3,6 +3,11 @@ import lombok.NonNull;                                                           ┃
-     3                                           │    3                                            ┃
-     4  @Data                                    │    4  @Data                                     ┃
-     5  public class Person {                    │    5  public class Person {                     ┃
-     6 -           private Long id;              │    6 +  private Long id;                        ┃
-                                                 │    7 +  @Data                                   ┃
-                                                 │    8 +  public class Name {                     │
-     7 -  @NonNull private String name;          │    9 +    @NonNull private String first;        │
-                                                 │   10 +    @NonNull private String last;         │
-                                                 │   11 +  }                                       │
-                                                 │   12 +  @NonNull private Name name;             │
-     8  }                                        │   13  }                                         │
+    3                                            │   3                                             ┃
+    4  @Data                                     │   4  @Data                                      ┃
+    5  public class Person {                     │   5  public class Person {                      ┃
+    6 -           private Long id;               │   6 +  private Long id;                         ┃
+                                                 │   7 +  @Data                                    ┃
+                                                 │   8 +  public class Name {                      │
+    7 -  @NonNull private String name;           │   9 +    @NonNull private String first;         │
+                                                 │  10 +    @NonNull private String last;          │
+                                                 │  11 +  }                                        │
+                                                 │  12 +  @NonNull private Name name;              │
+    8  }                                         │  13  }                                          │
                                                                                                    │
                                                                                                    │
  commit f94abd9a5d883bcf2bdee4ff735f1c3a62cc9346                                                   │
@@ -1719,7 +1719,7 @@ exports[`345-keep-plus-minus-markers.diff 2`] = `
 exports[`388-whitespace-error-keep-plus-minus-marker.diff 1`] = `
 "▌Cargo.toml                                                                                        ┃
  @@ -11,6 +11,7 @@ readme = "README.md"                                                            ┃
-          11 +                                                                                     ┃
+        11 +                                                                                       ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1752,7 +1752,7 @@ exports[`388-whitespace-error-keep-plus-minus-marker.diff 1`] = `
 exports[`388-whitespace-error-keep-plus-minus-marker.diff 2`] = `
 "▌Cargo.toml                                                                                        ┃
  @@ -11,6 +11,7 @@ readme = "README.md"                                                            ┃
-                                                 │   11 +                                          ┃
+                                                 │  11 +                                           ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1791,7 +1791,7 @@ exports[`802-color-moved.diff 1`] = `
                                                                                                    ┃
 ▌foo.md                                                                                            ┃
  @@ -20,3 +20,99 @@ foo bar                                                                        ┃
-          20 +As I swore in my wrath, 'They shall not enter my rest.'"                             ┃
+        20 +As I swore in my wrath, 'They shall not enter my rest.'"                               ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃
@@ -1824,8 +1824,8 @@ exports[`802-color-moved.diff 2`] = `
                                                                                                    ┃
 ▌foo.md                                                                                            ┃
  @@ -20,3 +20,99 @@ foo bar                                                                        ┃
-                                                 │   20 +As I swore in my wrath, 'They shall not en┃
-                                                 │       ter my rest.'"                            ┃
+                                                 │  20 +As I swore in my wrath, 'They shall not ent┃
+                                                 │      er my rest.'"                              ┃
                                                                                                    ┃
                                                                                                    ┃
                                                                                                    ┃

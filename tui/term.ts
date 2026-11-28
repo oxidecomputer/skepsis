@@ -11,6 +11,7 @@
 // size, writes incremental frames inside synchronized updates, and restores terminal state on exit.
 import { openSync, writeSync } from 'node:fs'
 import tty from 'node:tty'
+import { match } from 'ts-pattern'
 import { sgr, type Grid } from './grid.ts'
 import { InputParser, type Input } from './input.ts'
 import { themeOf, type ThemeName } from './theme.ts'
@@ -46,7 +47,6 @@ export function frameBytes(prev: Grid | undefined, next: Grid): string {
   let out = same ? '' : '\x1b[0m\x1b[2J'
   let at = -1
   let style = ''
-  let link: string | undefined
   for (let i = 0; i < next.ch.length; i++) {
     const ch = next.ch[i]
     if (ch === '') continue
@@ -55,8 +55,7 @@ export function frameBytes(prev: Grid | undefined, next: Grid): string {
       same.ch[i] === ch &&
       same.fg[i] === next.fg[i] &&
       same.bg[i] === next.bg[i] &&
-      same.attr[i] === next.attr[i] &&
-      same.link[i] === next.link[i]
+      same.attr[i] === next.attr[i]
     )
       continue
     // Reposition explicitly at column 0 of each row so width mismatches in one row do not shift
@@ -65,20 +64,11 @@ export function frameBytes(prev: Grid | undefined, next: Grid): string {
       out += `\x1b[${Math.floor(i / next.width) + 1};${(i % next.width) + 1}H`
     const s = sgr(next.fg[i]!, next.bg[i]!, next.attr[i]!)
     if (s !== style) out += style = s
-    if (next.link[i] !== link) {
-      link = next.link[i]
-      out += link ? `\x1b]8;id=${linkId(link)};${link}\x1b\\` : '\x1b]8;;\x1b\\'
-    }
     out += ch
     at = i + (next.ch[i + 1] === '' && (i + 1) % next.width ? 2 : 1)
   }
-  if (link) out += '\x1b]8;;\x1b\\'
   return out && `\x1b[?2026h${out}\x1b[0m\x1b[?2026l`
 }
-
-const linkIds = new Map<string, number>()
-const linkId = (url: string) =>
-  linkIds.get(url) ?? (linkIds.set(url, linkIds.size + 1), linkIds.size)
 
 export class Terminal {
   input: tty.ReadStream
@@ -167,16 +157,27 @@ export class Terminal {
   }
 
   /** Records what a reply to the queries says. */
-  #reply(kind: string, value: number[]) {
-    if (kind === 'kitty-keys' && !this.kittyKeys) {
-      this.kittyKeys = true
-      writeAll(KITTY_KEYS_ON)
-    } else if (kind === 'graphics' && this.#attributes < 2) this.graphics = value[0] === 1
-    else if (kind === 'cell-size' && value[0]! > 0 && value[1]! > 0)
-      this.cell = [value[1]!, value[0]!]
-    else if (kind === 'background') this.background = themeOf(value)
-    else if (kind === 'attributes' && ++this.#attributes === 1)
-      this.#asked.resolve(undefined)
+  #reply(kind: Extract<Input, { type: 'reply' }>['kind'], value: number[]) {
+    match(kind)
+      .with('kitty-keys', () => {
+        if (!this.kittyKeys) {
+          this.kittyKeys = true
+          writeAll(KITTY_KEYS_ON)
+        }
+      })
+      .with('graphics', () => {
+        if (this.#attributes < 2) this.graphics = value[0] === 1
+      })
+      .with('cell-size', () => {
+        if (value[0]! > 0 && value[1]! > 0) this.cell = [value[1]!, value[0]!]
+      })
+      .with('background', () => {
+        this.background = themeOf(value)
+      })
+      .with('attributes', () => {
+        if (++this.#attributes === 1) this.#asked.resolve(undefined)
+      })
+      .exhaustive()
   }
 
   /** Re-queries terminal cell pixel dimensions (for example, after a resize). */

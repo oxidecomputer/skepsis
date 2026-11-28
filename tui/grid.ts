@@ -23,7 +23,6 @@ export interface Style {
   fg: number
   bg: number
   attr?: number
-  link?: string
 }
 
 export interface Rect {
@@ -43,7 +42,6 @@ export class Grid {
   readonly fg: Int32Array
   readonly bg: Int32Array
   readonly attr: Uint8Array
-  readonly link: (string | undefined)[]
 
   constructor(width: number, height: number) {
     this.width = width
@@ -53,7 +51,6 @@ export class Grid {
     this.fg = new Int32Array(n).fill(-1)
     this.bg = new Int32Array(n).fill(-1)
     this.attr = new Uint8Array(n)
-    this.link = Array.from<string | undefined>({ length: n })
   }
 
   /** Writes a grapheme of width `w` at (x, y), blanking any wide grapheme it partially overwrites
@@ -69,7 +66,6 @@ export class Grid {
       this.fg[i + k] = style.fg
       this.bg[i + k] = style.bg
       this.attr[i + k] = style.attr ?? 0
-      this.link[i + k] = style.link
     }
   }
 

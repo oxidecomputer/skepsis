@@ -6,21 +6,20 @@
  * Copyright Oxide Computer Company
  */
 
-import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it } from 'vitest'
 import { isolateVcsConfig, run as exec } from '../testUtil.ts'
 import { colorize, highlightHunk, langOf, load } from './highlight.ts'
 import { parsePatch } from './patch.ts'
+import { parseDisplayPatch, reviewLines } from './payload.ts'
 import { setTheme } from './theme.ts'
 
 const home = await isolateVcsConfig()
 const { open } = await import('./harness.ts')
 const { blob, readContainedRegular, Upgrades } = await import('./wholeFile.ts')
-const { Preview } = await import('./preview.ts')
-const { Images } = await import('./images.ts')
+const { newPicture } = await import('./images.ts')
 
 let tmp: string
 let n = 0
@@ -210,10 +209,6 @@ it('waits for a folded file to be opened, and colors a new patch from the same f
   expect(color(c.line, c.word)).toBe(right)
 })
 
-/** Builds a minimal patch for a Markdown file with new content `s`. */
-const md = (path: string, s: string) =>
-  `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-x\n+${s}\n`
-
 it('colors a hunk from the whole file again in the other theme, as soon as it is drawn', async () => {
   const c = cases[0]!
   const { color, upgrades } = await opened(c.path, c.before, c.after)
@@ -229,98 +224,6 @@ it('colors a hunk from the whole file again in the other theme, as soon as it is
   } finally {
     setTheme('dark')
   }
-})
-
-describe('the Markdown preview', () => {
-  /** Creates a git repo with doc.md committed as `before` then `after`, and overwritten with
-   * `disk`. */
-  async function repo(before: string, after: string, disk: string) {
-    const cwd = join(tmp, `repo-${n++}`)
-    await exec('git', ['init', '-q', cwd], tmp)
-    await writeFile(join(cwd, 'doc.md'), before)
-    await exec('git', ['add', '.'], cwd)
-    await exec('git', ['commit', '-qm', 'before'], cwd)
-    await writeFile(join(cwd, 'doc.md'), after)
-    await exec('git', ['commit', '-qam', 'after', '--allow-empty'], cwd)
-    await writeFile(join(cwd, 'doc.md'), disk)
-    return cwd
-  }
-
-  it("of a commit shows the commit's version, not the one on disk", async () => {
-    const cwd = await repo(
-      '# Doc\n',
-      '# Doc\n\nThe reviewed version\n',
-      '# Doc\n\nOn disk\n',
-    )
-    const { stdout } = await exec('git', ['diff', 'HEAD~', 'HEAD'], cwd)
-    const p = new Preview(new Images(), cwd)
-    await p.show(parsePatch(stdout), 0)
-    expect(p.text).toContain('The reviewed version')
-  })
-
-  it('of a diff run in a subdirectory shows the file at the root, on disk', async () => {
-    const cwd = await repo(
-      '# Doc\n',
-      '# Doc\n',
-      '# Doc\n\nThe whole file, on disk.\n\nchanged\n',
-    )
-    const { stdout } = await exec('git', ['diff'], cwd)
-    await mkdir(join(cwd, 'sub'))
-    const p = new Preview(new Images(), join(cwd, 'sub'))
-    await p.show(parsePatch(stdout), 0)
-    expect(p.text).toContain('The whole file, on disk.')
-    expect(p.dir).toBe(cwd)
-  })
-
-  it('of a file that is a FIFO shows the hunks rather than wait', async () => {
-    const dir = join(tmp, `fifo-${n++}`)
-    await exec('git', ['init', '-q', dir], tmp)
-    await exec('mkfifo', [join(dir, 'x.md')], dir)
-    const patch =
-      'diff --git a/x.md b/x.md\nindex 1111111..2222222 100644\n--- a/x.md\n+++ b/x.md\n@@ -1 +1 @@\n-a\n+b\n'
-    // Run in a child process with a timeout so a blocking FIFO read fails instead of hanging.
-    const script = [
-      `const { Preview } = await import(${JSON.stringify(new URL('preview.ts', import.meta.url).href)})`,
-      `const { Images } = await import(${JSON.stringify(new URL('images.ts', import.meta.url).href)})`,
-      `const { parsePatch } = await import(${JSON.stringify(new URL('patch.ts', import.meta.url).href)})`,
-      'const p = new Preview(new Images())',
-      `await p.show(parsePatch(${JSON.stringify(patch)}), 0)`,
-      'console.log(p.text)',
-    ].join('\n')
-    await writeFile(join(dir, 'show.mjs'), script)
-    const r = spawnSync(process.execPath, ['show.mjs'], {
-      cwd: dir,
-      timeout: 5000,
-      encoding: 'utf8',
-    })
-    expect(r.stdout.trim(), r.stderr).toBe('b')
-  })
-
-  it('shows an image whose path is a directory as not found', () => {
-    const p = new Preview(new Images(), tmp)
-    p.text = '![a directory](.)'
-    p.layOut(40, undefined, false)
-    expect(p.lines.flatMap((l) => l.runs.map((r) => r.text)).join('')).toContain(
-      'not found',
-    )
-  })
-
-  it('shows the new diff after r, and lays out a file as long as the last', async () => {
-    const p = new Preview(new Images(), tmp)
-    const text = () => p.lines.flatMap((l) => l.runs.map((r) => r.text)).join('')
-    await p.show(parsePatch(md('nope/x.md', 'before r')), 0)
-    await p.show(parsePatch(md('nope/x.md', 'after r')), 0)
-    expect(p.text).toContain('after r')
-    const two = parsePatch(md('nope/one.md', 'file one') + md('nope/two.md', 'file two'))
-    await p.show(two, 0)
-    p.layOut(40, undefined, false)
-    // Mirrors App.draw: trigger show() and call layOut() before it resolves.
-    const shown = p.show(two, 1)
-    p.layOut(40, undefined, false)
-    await shown
-    p.layOut(40, undefined, false)
-    expect(text()).toContain('file two')
-  })
 })
 
 it('confines and bounds readContainedRegular and git blob reads', async () => {
@@ -346,4 +249,58 @@ it('confines and bounds readContainedRegular and git blob reads', async () => {
   const { stdout: bigId } = await exec('git', ['hash-object', 'big.txt'], root)
   expect((await blob(okId.trim(), root, 10))?.toString()).toBe('hello')
   expect(await blob(bigId.trim(), root, 10)).toBeUndefined()
+})
+
+it('skips disk fallback for deleted or non-working-copy PNGs', async () => {
+  const cwd = join(tmp, `img-${n++}`)
+  await exec('git', ['init', '-q', cwd], tmp)
+  // Minimal 1x1 PNG header bytes (length > 24 with PNG signature and IHDR dimensions).
+  const png = Buffer.alloc(32)
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+  png.writeUInt32BE(1, 16)
+  png.writeUInt32BE(1, 20)
+  await writeFile(join(cwd, 'pic.png'), png)
+
+  const deleted = parsePatch(
+    [
+      'diff --git a/pic.png b/pic.png',
+      'deleted file mode 100644',
+      'index 1111111..0000000',
+      'Binary files a/pic.png and /dev/null differ',
+      '',
+    ].join('\n'),
+  ).files[0]!
+  expect(await newPicture(deleted, cwd, true)).toBeUndefined()
+
+  const modified = parsePatch(
+    [
+      'diff --git a/pic.png b/pic.png',
+      'index 1111111..2222222 100644',
+      'Binary files a/pic.png and b/pic.png differ',
+      '',
+    ].join('\n'),
+  ).files[0]!
+  expect(await newPicture(modified, cwd, false)).toBeUndefined()
+  expect((await newPicture(modified, cwd, true))?.px).toEqual([1, 1])
+})
+
+it('detects a script comment when the diff omits its shebang', async () => {
+  const cwd = join(tmp, `script-${n++}`)
+  await exec('git', ['init', '-q', cwd], tmp)
+  const lines = ['#!/bin/sh', 'echo hi', '# <review>', '# check this', '# </review>']
+  await writeFile(join(cwd, 'script'), lines.join('\n'))
+  const { stdout } = await exec('git', ['hash-object', '-w', 'script'], cwd)
+  const diff = (id: string) =>
+    [
+      'diff --git a/script b/script',
+      `index 1111111..${id}`,
+      '@@ -2,0 +3,3 @@',
+      ...lines.slice(2).map((l) => '+' + l),
+      '',
+    ].join('\n')
+  const working = await parseDisplayPatch(diff('2222222'), 4, cwd, true)
+  expect(reviewLines(working, 0).size).toBe(3)
+  await writeFile(join(cwd, 'script'), 'unrelated working copy')
+  const historical = await parseDisplayPatch(diff(stdout.trim()), 4, cwd, false)
+  expect(reviewLines(historical, 0).size).toBe(3)
 })

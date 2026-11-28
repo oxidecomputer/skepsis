@@ -4,21 +4,21 @@ exports[`v and V > fold what they mark, check its header, and go on to the next 
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                              ✓┃
 ▌@@ -10,3 +10,4 @@ fn ten() {                                                  ┃
-    10    10  fn eleven() {}                                                   ┃
-          11 +fn twelve() {}                                                   ┃
-    11    12  fn thirteen() {}                                                 ┃
+   10   10  fn eleven() {}                                                     ┃
+        11 +fn twelve() {}                                                     ┃
+   11   12  fn thirteen() {}                                                   ┃
                                                                                ┃
  README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ┃
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ┃
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     ┃
  @@ -0,0 +1,3 @@                                                               ┃
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-           3 +third                                                            ┃
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+         3 +third                                                              ┃
                                                                                ┃
  skepsis 7/22  ·  src/lib.rs  ·  1/4 hunks viewed"
 `;
@@ -28,15 +28,15 @@ exports[`v and V > fold what they mark, check its header, and go on to the next 
                                                                                ┃
 ▌README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ┃
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ┃
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     ┃
  @@ -0,0 +1,3 @@                                                               ┃
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-           3 +third                                                            ┃
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+         3 +third                                                              ┃
                                                                                ┃
                                                                                ┃
                                                                                ┃
@@ -51,15 +51,15 @@ exports[`v and V > keep their marks for the next run, which opens with what is v
                                                                                ┃
  README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ┃
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ┃
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     ┃
  @@ -0,0 +1,3 @@                                                               ┃
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-           3 +third                                                            ┃
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+         3 +third                                                              ┃
                                                                                ┃
                                                                                ┃
                                                                                ┃
@@ -72,22 +72,22 @@ exports[`v and V > keep their marks for the next run, which opens with what is v
 exports[`v and V > unmark one hunk of a viewed file, which opens only that hunk 1`] = `
 " src/lib.rs                                                                    ┃
 ▌@@ -1,4 +1,4 @@                                                               ┃
-     1     1  fn one() {                                                       ┃
-     2       -    1                                                            ┃
-           2 +    2                                                            ┃
-     3     3  }                                                                ┃
+    1    1  fn one() {                                                         ┃
+    2      -    1                                                              ┃
+         2 +    2                                                              ┃
+    3    3  }                                                                  ┃
  @@ -10,3 +10,4 @@ fn ten() {                                                 ✓┃
                                                                                ┃
  README.md                                                                     ┃
  @@ -1,2 +1,2 @@                                                               ┃
-     1     1  # Title                                                          ┃
-     2       -Old text.                                                        ┃
-           2 +New text.                                                        ┃
+    1    1  # Title                                                            ┃
+    2      -Old text.                                                          ┃
+         2 +New text.                                                          ┃
                                                                                ┃
  notes.txt                                                                     ┃
  @@ -0,0 +1,3 @@                                                               ┃
-           1 +first                                                            ┃
-           2 +second                                                           ┃
-           3 +third                                                            ┃
+         1 +first                                                              ┃
+         2 +second                                                             ┃
+         3 +third                                                              ┃
  skepsis 2/22  ·  src/lib.rs  ·  1/4 hunks viewed"
 `;

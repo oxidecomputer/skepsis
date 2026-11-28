@@ -21,8 +21,8 @@ as its export. `npm run build` removes `dist/`, builds the frontend into
 `dist/cli.js`, `dist/lib.js`, and `dist/lib.d.ts`. The CLI build also writes
 chunks beside `cli.js`: one with the server, which `cli.js` imports only when
 it starts the server, one with `tui/main.ts`, which it imports only for
-`--tui`, the TUI's own lazy chunks (the pager, the Markdown preview, the
-images, and Pierre's highlighter), and the `core/` and `shared/types.ts` code
+`--tui`, the TUI's own lazy chunks (the pager, the images, and Pierre's
+highlighter), and the `core/` and `shared/types.ts` code
 they share. It also copies Pierre's lexers, one module per language, to
 `dist/lexers/`, which `tui/highlight.ts` imports from for the languages in a
 diff. Runtime dependencies are bundled into these files, so the published
@@ -58,7 +58,7 @@ working-copy comment insertion.
 `tui/` is the terminal UI for `--tui`, with its own terminal layer and no
 framework. It imports only Node built-ins, `core/`, `shared/types.ts`,
 `shared/lineContext.ts`, and the packages it bundles (Pierre Highlights,
-marked, and get-east-asian-width), which oxlint enforces. `cli.ts` imports it
+get-east-asian-width, and ts-pattern), which oxlint enforces. `cli.ts` imports it
 only for `--tui`. Its pty tests (`tui/pty.test.ts`) run the built CLI in a
 pseudo-terminal. `npm test` skips them. `npm run test:pty` runs them after
 `npm run build`, skipping them only where no pty opens, as in a sandbox, and

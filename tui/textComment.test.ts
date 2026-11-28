@@ -10,12 +10,10 @@
 // matching the web UI payload.
 import { expect, it } from 'vitest'
 import { buildPayload } from '../core/send.ts'
-import { fixture, open, type Run } from './harness.ts'
+import { open, type Run } from './harness.ts'
 import { parsePatch } from './patch.ts'
 import { colors } from './theme.ts'
 import { stringWidth } from './width.ts'
-
-const markdown = fixture('markdown.patch')
 
 const LONG = `const long = '${'x'.repeat(50)}Q tail'`
 const TAB = "\tconst 中文 = 'start here'"
@@ -111,15 +109,15 @@ it('comments on the text drawn after an emoji that word emphasis changed within'
   expect(run.sent).toMatchObject([{ side: 'deletions', lines: [1, 1], columns: [11, 14] }])
 })
 
-it('keeps a selection to the side and the file it starts in', async () => {
+it('targets the new side when dragging across deletions and additions, and clamps to the starting file', async () => {
   const run = await open(patch, { send: true, width: 60, height: 20 })
-  // Dragging from a removed line across added lines into the next file clamps to the old side's
-  // lines 2–3 in the starting file, the end of the hunk, through the end of line 3.
+  // Dragging from a removed line across added lines into the next file targets the new side's
+  // lines 2–4 in the starting file (the end of the hunk), placing the box after the last new line.
   const from = cell(run, 'b = 2')
   await drag(run, from, cell(run, 'd = 5'))
   await run.type('cx<enter>')
   expect(run.sent).toMatchObject([
-    { file: 'a.ts', side: 'deletions', lines: [2, 3], columns: [6, 'const c = 3'.length] },
+    { file: 'a.ts', side: 'additions', lines: [2, 4], columns: null },
   ])
 })
 
@@ -162,17 +160,6 @@ it('selected text wins over selected lines', async () => {
   expect(run.sent).toMatchObject([
     { lines: [2, 2], columns: [TAB.indexOf('start'), TAB.indexOf('start') + 5] },
   ])
-})
-
-it('text selected in the preview is no source selection: c comments on the line', async () => {
-  const run = await open(markdown, { send: true, width: 100, height: 22 })
-  await run.type('jjm')
-  const r = run.app.rects.preview!
-  const lines = run.screen().split('\n')
-  const y = lines.findIndex((l) => l.slice(r.x).startsWith('Some'))
-  await drag(run, [r.x, y], [r.x + 8, y])
-  await run.type('<tab>cx<enter>')
-  expect(run.sent).toMatchObject([{ columns: null }])
 })
 
 it('a failed send and a change on disk keep the text selected', async () => {
