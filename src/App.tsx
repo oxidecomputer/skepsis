@@ -48,12 +48,13 @@ import type {
 import { THEME_MODES, TOKEN_HEADER } from '../shared/types.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
 import { lineContext } from '../shared/lineContext.ts'
-import type { CommentRequest, SendRequest } from '../shared/schemas.ts'
+import type { CommentRequest } from '../shared/schemas.ts'
 import type {
   DiffHashResponse,
   DiffResponse,
   ErrorResponse,
   FileContentsResponse,
+  SendInput,
   ThemeMode,
   ThemeResponse,
   ViewedMap,
@@ -1835,7 +1836,7 @@ function DiffView() {
   // fails; when one goes through, the box gives way to the sent comment.
   const sendMutation = useMutation({
     // `quote` is for the sent comment to show
-    mutationFn: ({ quote: _, ...body }: SendRequest & { quote: string | null }) =>
+    mutationFn: ({ quote: _, ...body }: SendInput & { quote: string | null }) =>
       apiFetch('api/send', { method: 'POST', body }),
     onSuccess: (_, { file, side, lines, quote, text }) => {
       setComposing(null)

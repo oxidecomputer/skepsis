@@ -61,6 +61,37 @@ export type DiffArgs = ({ vcs: 'jj'; args: string[] } | { vcs: 'git'; args: stri
   displayArgs?: string[]
 }
 
+// --- Comments for --send ---
+
+/** Consecutive lines of one side of a file, from line `lines[0]` to `lines[1]` */
+export interface CodeRun {
+  lines: [number, number]
+  text: string
+}
+
+/** A comment for the --send command, as the page makes it: where it is and
+ *  what it says. The payload the command gets (core/send.ts) adds the diff it
+ *  is on. */
+export interface SendInput {
+  file: string | null
+  side: 'additions' | 'deletions' | null
+  /** 1-based and inclusive, in `side`'s numbering */
+  lines: [number, number] | null
+  /** Set when the comment is on selected text rather than whole lines: where
+   *  the text starts in line `lines[0]` and ends (exclusive) in `lines[1]`,
+   *  0-based, in UTF-16 code units */
+  columns: [number, number] | null
+  /** An excerpt of `side`: the lines commented on and a little around them,
+   *  as runs of consecutive lines. More than one where the diff hid lines in
+   *  between. */
+  code: CodeRun[] | null
+  /** The blob ID of `side`'s version of the file as the page showed it, the
+   *  version `lines` number. Null where the diff has none, such as an added
+   *  file's old side or a pure rename. */
+  blob: string | null
+  text: string
+}
+
 // --- Response types (checked via satisfies on the server) ---
 
 export type ViewedMap = Record<string, string>

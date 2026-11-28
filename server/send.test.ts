@@ -10,7 +10,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SendRequest } from '../shared/schemas.ts'
+import type { SendInput } from '../shared/types.ts'
 import type { DiffArgs, ErrorResponse } from '../shared/types.ts'
 import { TOKEN_HEADER } from '../shared/types.ts'
 import { isolateVcsConfig } from '../testUtil.ts'
@@ -44,7 +44,7 @@ const jj: DiffArgs = {
   endpoints: null,
 }
 
-const comment: SendRequest = {
+const comment: SendInput = {
   file: 'src/a.ts',
   side: 'additions',
   lines: [42, 45],

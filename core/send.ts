@@ -11,10 +11,11 @@
 // added, but removing or changing one is a major version.
 
 import { spawn } from 'node:child_process'
-import type { DiffArgs } from '../shared/types.ts'
+import type { CodeRun, DiffArgs, SendInput } from '../shared/types.ts'
 import { displayCommand } from './displayCommand.ts'
 
-export interface SendPayload {
+/** Payload piped to the --send command: the comment plus diff metadata. */
+export interface SendPayload extends SendInput {
   version: 1
   /** The directory skepsis runs in, which is also the command's cwd */
   root: string
@@ -24,29 +25,11 @@ export interface SendPayload {
     /** Whether the diff ends at the working copy */
     toWorkingCopy: boolean
   }
-  file: string | null
-  side: 'additions' | 'deletions' | null
-  /** 1-based and inclusive, in `side`'s numbering */
-  lines: [number, number] | null
-  /** Set when the comment is on selected text rather than whole lines: where
-   *  the text starts in line `lines[0]` and ends (exclusive) in `lines[1]`,
-   *  0-based, in UTF-16 code units */
-  columns: [number, number] | null
-  /** An excerpt of `side`: the lines commented on and a little around them,
-   *  as runs of consecutive lines, each from line `lines[0]` to `lines[1]`.
-   *  More than one where the diff hid lines in between. */
-  code: { lines: [number, number]; text: string }[] | null
-  /** The blob ID of `side`'s version of the file as the page showed it, the
-   *  version `lines` number. Null where the diff has none, such as an added
-   *  file's old side or a pure rename. */
-  blob: string | null
-  text: string
   /** All of the above as plain text, for consumers that just want a message */
   prompt: string
 }
 
-/** What the page sends: where the comment is, and what it says */
-export type SendInput = Omit<SendPayload, 'version' | 'root' | 'diff' | 'prompt'>
+export type { SendInput }
 
 export function buildPayload(
   diffSource: DiffArgs,
@@ -84,10 +67,10 @@ const MARKS = ['⟦', '⟧'] as const
 /** `code` with `columns` marked: the start in line `lines[0]` and the end in
  *  `lines[1]`. Null when the excerpt doesn't hold both lines. */
 function markExcerpt(
-  code: NonNullable<SendPayload['code']>,
+  code: CodeRun[],
   lines: [number, number],
   columns: [number, number],
-): NonNullable<SendPayload['code']> | null {
+): CodeRun[] | null {
   const runs = code.map((run) => ({ ...run, rows: run.text.split('\n') }))
   const points = [0, 1].map((i) => {
     const run = runs.find((r) => lines[i]! >= r.lines[0] && lines[i]! <= r.lines[1])

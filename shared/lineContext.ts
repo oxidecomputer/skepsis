@@ -7,7 +7,7 @@
  */
 
 import type { FileDiffMetadata } from '@pierre/diffs'
-import type { SendRequest } from './schemas.ts'
+import type { CodeRun } from './types.ts'
 
 const stripNewline = (line: string | undefined) => (line ?? '').replace(/\r?\n$/, '')
 
@@ -39,7 +39,7 @@ export function lineContext(
   first: number,
   last: number,
   context = 2,
-): SendRequest['code'] {
+): CodeRun[] | null {
   const lines = side === 'additions' ? fileDiff.additionLines : fileDiff.deletionLines
   const out: [number, string][] = []
   // A whole-file diff holds every line in order, expanded ones included.

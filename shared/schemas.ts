@@ -10,7 +10,7 @@
 // constant from there doesn't load zod.
 
 import { z } from 'zod'
-import { THEME_MODES } from './types.ts'
+import { THEME_MODES, type SendInput } from './types.ts'
 
 export const viewedRequestSchema = z.object({
   file: z.string(),
@@ -39,20 +39,15 @@ export const commentRequestSchema = z.object({
   quote: z.string().optional(),
 })
 
-/** A comment for the --send command. Only `text` is required by the
- *  contract; the page always anchors it to lines. */
+/** A comment for the --send command, as the page posts it (SendInput). Only
+ *  `text` is required by the contract; the page always anchors it to lines. */
 export const sendRequestSchema = z.object({
   file: z.string().nullable(),
   side: z.enum(['additions', 'deletions']).nullable(),
   lines: z.tuple([z.number().int().positive(), z.number().int().positive()]).nullable(),
-  /** For a comment on selected text rather than whole lines: where the text
-   *  starts in the first line and ends (exclusive) in the last, 0-based, in
-   *  UTF-16 code units. */
   columns: z
     .tuple([z.number().int().nonnegative(), z.number().int().nonnegative()])
     .nullable(),
-  /** An excerpt around the lines commented on, as runs of consecutive lines
-   *  with each run's first and last line. Lines the diff hides split it. */
   code: z
     .array(
       z.object({
@@ -62,14 +57,12 @@ export const sendRequestSchema = z.object({
     )
     .min(1)
     .nullable(),
-  /** The blob ID of `side`'s version of the file as the page shows it, the
-   *  version `lines` and `code` come from */
   blob: z
     .string()
     .regex(/^[0-9a-f]+$/)
     .nullable(),
   text: z.string().min(1),
-})
+}) satisfies z.ZodType<SendInput>
 
 export const commentDeleteSchema = z.object({
   file: z.string(),
@@ -89,4 +82,3 @@ export const themeRequestSchema = z.object({ theme: z.enum(THEME_MODES) })
 export type ViewedRequest = z.infer<typeof viewedRequestSchema>
 export type CommentRequest = z.infer<typeof commentRequestSchema>
 export type CommentDeleteRequest = z.infer<typeof commentDeleteSchema>
-export type SendRequest = z.infer<typeof sendRequestSchema>

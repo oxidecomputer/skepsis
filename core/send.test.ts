@@ -10,7 +10,7 @@ import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import type { SendRequest } from '../shared/schemas.ts'
+import type { SendInput } from '../shared/types.ts'
 import type { DiffArgs } from '../shared/types.ts'
 import { buildPayload, callSend, oneAtATime, renderPrompt, runSend } from './send.ts'
 import type { SendPayload, SendResult } from './send.ts'
@@ -29,7 +29,7 @@ const jj: DiffArgs = {
   endpoints: null,
 }
 
-const comment: SendRequest = {
+const comment: SendInput = {
   file: 'src/a.ts',
   side: 'additions',
   lines: [42, 45],
@@ -39,7 +39,7 @@ const comment: SendRequest = {
   text: 'why two?',
 }
 
-const payload = (input: Partial<SendRequest> = {}): SendPayload =>
+const payload = (input: Partial<SendInput> = {}): SendPayload =>
   buildPayload(jj, '/repo', { ...comment, ...input })
 
 describe('renderPrompt', () => {
