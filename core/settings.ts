@@ -14,8 +14,8 @@
  * fresh browser origin every run, so web storage can't.
  */
 
-import { join } from 'path'
-import { mkdir, readFile, writeFile } from 'fs/promises'
+import { join } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { THEME_MODES } from '../shared/types.ts'
 import type { ThemeMode } from '../shared/types.ts'
 
