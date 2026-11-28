@@ -7,11 +7,12 @@
  */
 
 /**
- * Global UI settings at ~/.local/share/skepsis/settings.json. Unlike viewed
- * state, settings are not per-repo (no cwd hashing): a theme preference is
- * about the user, not the diff under review. Server-side storage is what
- * makes the preference survive restarts at all — the ephemeral port means a
- * fresh browser origin every run, so web storage can't.
+ * Global UI settings at ~/.local/share/skepsis/settings.json, which the page
+ * and the TUI share. Unlike viewed state, settings are not per-repo (no cwd
+ * hashing): a theme preference is about the user, not the diff under review.
+ * Server-side storage is what makes the preference survive restarts at all —
+ * the ephemeral port means a fresh browser origin every run, so web storage
+ * can't.
  */
 
 import { join } from 'node:path'
@@ -22,21 +23,31 @@ import type { ThemeMode } from '../shared/types.ts'
 const BASE_DIR = join(process.env['HOME'] ?? '~', '.local', 'share', 'skepsis')
 const SETTINGS_PATH = join(BASE_DIR, 'settings.json')
 
-/** Missing file, unparseable JSON, or an unknown value → 'system'. */
-export async function loadTheme(): Promise<ThemeMode> {
+export type ThemeKey = 'theme' | 'tuiTheme'
+
+async function readSettings(): Promise<Record<string, unknown>> {
   try {
     const raw: unknown = JSON.parse(await readFile(SETTINGS_PATH, 'utf-8'))
-    const theme = (raw as { theme?: unknown }).theme
-    if ((THEME_MODES as readonly unknown[]).includes(theme)) return theme as ThemeMode
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return raw as Record<string, unknown>
+    }
   } catch {
-    // fall through to the default
+    // missing or unparseable → start empty
   }
+  return {}
+}
+
+/** Missing file, unparseable JSON, or an unknown value → 'system'. */
+export async function loadTheme(key: ThemeKey = 'theme'): Promise<ThemeMode> {
+  const theme = (await readSettings())[key]
+  if ((THEME_MODES as readonly unknown[]).includes(theme)) return theme as ThemeMode
   return 'system'
 }
 
-export async function saveTheme(theme: ThemeMode): Promise<void> {
+export async function saveTheme(theme: ThemeMode, key: ThemeKey = 'theme'): Promise<void> {
+  const next = { ...(await readSettings()), [key]: theme }
   await mkdir(BASE_DIR, { recursive: true })
-  await writeFile(SETTINGS_PATH, JSON.stringify({ theme }, null, 2) + '\n')
+  await writeFile(SETTINGS_PATH, JSON.stringify(next, null, 2) + '\n')
 }
 
 /** Body of /api/theme.js, loaded by a render-blocking <script> in index.html

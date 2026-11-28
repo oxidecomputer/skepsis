@@ -17,9 +17,10 @@ export const TOKEN_HEADER = 'X-Skepsis-Token'
 
 // --- UI types ---
 
-/** Color scheme. 'system' follows the OS preference; 'light' and 'dark' force
- *  it (e.g. light diffs on a dark desktop). One list drives the API schema,
- *  the toggle, and the client's data-theme validation. */
+/** Color scheme. 'system' follows the OS preference in the page and the
+ *  terminal's background in the TUI; 'light' and 'dark' force it (e.g. light
+ *  diffs on a dark desktop). One list drives the API schema, the toggle, and
+ *  the client's data-theme validation. */
 export const THEME_MODES = ['light', 'dark', 'system'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
 
@@ -78,9 +79,8 @@ export interface LineChange {
   diff: string
 }
 
-/** A comment for the --send command, as the page makes it: where it is and
- *  what it says. The payload the command gets (core/send.ts) adds the diff it
- *  is on. */
+/** Comment input produced by the web UI or the TUI for --send. core/send.ts
+ *  adds the diff metadata when building the full payload. */
 export interface SendInput {
   file: string | null
   side: 'additions' | 'deletions' | null

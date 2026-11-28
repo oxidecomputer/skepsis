@@ -1,0 +1,18 @@
+diff --git a/file1.js b/file1.js
+index 3c1d2e5..8f0a7b2 100644
+--- a/file1.js
++++ b/file1.js
+@@ -1,3 +1,3 @@
+ {
+-    if(g_themeController == nullptr)
++    if(g_themeViewModel == nullptr)
+     {
+diff --git a/file2.js b/file2.js
+index 5d2c8a1..e7b9f30 100644
+--- a/file2.js
++++ b/file2.js
+@@ -1,2 +1,2 @@
+-myColor = color === control.palette.window ? themeController.themePalette.buttonColor
+-                                           : themeController.themePalette.windowColor
++myColor = color === control.palette.window ? themeViewModel.themePalette.basicBase
++                                           : themeViewModel.themePalette.windowColor

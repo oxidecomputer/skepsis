@@ -1,0 +1,8 @@
+{
+  "theme": "github-dark",
+  "tabWidth": 4,
+  "wrap": true,
+  "send": "jj-review comment",
+  "keys": { "files": "f", "picker": "ctrl-p" },
+  "highlight": null
+}

@@ -41,6 +41,8 @@ interface Entry {
   timestamp: number
 }
 
+/** Path to the viewed-files store for `cwd`. marks.ts stores the TUI's hunk
+ *  marks alongside it. */
 export function viewedPath(cwd: string): string {
   const hash = createHash('sha256').update(cwd).digest('hex').slice(0, 12)
   return join(BASE_DIR, `${hash}.viewed`)
@@ -110,6 +112,15 @@ export async function loadViewed(
     }
   }
   return viewed
+}
+
+/** Returns every viewed content hash per file. A file can have multiple hashes when a diff such as
+ *  `git log -p` includes it more than once. */
+export async function viewedHashes(cwd: string): Promise<Map<string, Set<string>>> {
+  const all = await loadAll(cwd)
+  return new Map(
+    [...all].map(([file, entries]) => [file, new Set(entries.map((e) => e.hash))]),
+  )
 }
 
 export async function markViewed(cwd: string, file: string, hash: string): Promise<void> {

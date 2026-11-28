@@ -2,9 +2,10 @@
 
 > [σκέψις](https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.04.0057:entry=ske/yis): viewing, perception by the senses. Examination, speculation, consideration.
 
-A fast, fully local browser-based code review UI. Review your (or your agent's) diff _before_ inflicting it on the world.
+A fast, fully local code review UI for the browser and terminal. Review your (or your agent's) diff _before_ inflicting it on the world.
 
 - Fast even with huge diffs
+- Runs in the browser or in the terminal (standalone or as a jj/git pager)
 - GitHub-style split or unified diff view with syntax highlighting
 - Mark files as viewed
 - Inline review comments are written directly into source files as code comments or piped to a specified command
@@ -17,31 +18,50 @@ https://github.com/user-attachments/assets/698365ab-964c-4e38-a605-82bec4879f60
 
 Requires [Node.js](https://nodejs.org/) v22+.
 
-Run it without installing:
+Run without installing (add `@latest` to bypass the `npx` cache):
 
-```
+```sh
 npx @oxide/skepsis
 ```
 
-`npx` may reuse a cached package version. To force the newest published
-version, run:
+Or install globally:
 
-```
-npx @oxide/skepsis@latest
-```
-
-To install a persistent command:
-
-```
+```sh
 npm install --global @oxide/skepsis
 skepsis
 ```
 
-Either way, you may want a shorter alias:
+Either way, you may want a shorter alias like `alias sk="skepsis"` (or
+`alias sk="npx @oxide/skepsis"`).
 
+### Optional: TUI mode as diff pager
+
+With `skepsis` installed globally, you can use `--tui` as your diff pager for
+jj or git (see [In the terminal](#in-the-terminal) for details).
+Non-patch output (like `--stat` or `--summary`) is printed as-is without
+paging. If stdout isn't a terminal, the patch is passed through unchanged.
+
+In jj, add it as a scoped pager only for diff commands so `jj log` keeps your
+usual pager:
+
+```toml
+[ui]
+diff-formatter = ":git"
+
+[[--scope]]
+--when.commands = ["diff", "show", "interdiff"]
+[--scope.ui]
+pager = ["skepsis", "--tui"]
 ```
-alias sk="npx @oxide/skepsis"
+
+In git:
+
+```sh
+git config --global pager.diff 'skepsis --tui'
+git config --global pager.show 'skepsis --tui'
 ```
+
+Set `SKEPSIS_SEND` (or pass `--send`) to [send comments straight to a coding agent](#sending-comments-to-another-program) from either the browser or the TUI.
 
 ## Usage
 
@@ -50,49 +70,25 @@ the commit range. The VCS is auto-detected. In jj mode, the flags are passed
 straight to `jj diff`. In git mode, they have to be translated slightly. See the
 examples below.
 
-Each invocation picks a free port by default, so you can run multiple instances
-simultaneously. To use a specific port, pass `--port`/`-p`:
-
-```
-skepsis --port 8080
-```
-
-Use `--host` as well if the server needs to be reachable from another machine:
-
-```
-skepsis --host 0.0.0.0 --port 8080
-```
-
-In `--dev` mode, `--port` sets the browser-facing Vite port; the proxied API
-server continues to use a free port.
-
-skepsis opens the page in a browser when it starts on localhost. Pass
-`--no-open` to skip that, for example when a script starts it in the
-background: once the server is listening, it prints one line to stdout,
-`skepsis on <url> (<diff command>)`.
-
-The URL ends in `#token=…`, a secret made fresh on each run. The page needs it
-to talk to the server, so open that URL, not just the host and port. After that,
-reloads and new tabs on the same address work in that browser; a different
-browser needs the full URL again.
-
-To open it some other way, such as in a particular browser or a window of
-its own, pass `--open-cmd <command>` (or set `SKEPSIS_OPEN` in the
-environment). skepsis runs it with `sh -c`, with the URL appended as the last
-argument:
-
-```
-skepsis --open-cmd 'open -a Firefox'
-```
-
-`--dev` mode ignores it, since Vite opens the page itself.
-
-Tabs are two columns wide by default. To change that, pass `--tab-size
-<columns>` (or set `SKEPSIS_TAB_SIZE` in the environment):
-
-```
-skepsis --tab-size 8
-```
+- Each invocation picks a free port by default, so you can run multiple
+  instances simultaneously. Pass `--port`/`-p` (e.g. `skepsis --port 8080`) for
+  a specific port, and `--host` as well if the server needs to be reachable from
+  another machine (`skepsis --host 0.0.0.0 --port 8080`). In `--dev` mode,
+  `--port` sets the browser-facing Vite port; the proxied API server continues
+  to use a free port.
+- skepsis opens the page in a browser when it starts on localhost. Pass
+  `--no-open` to skip that, for example when a script starts it in the
+  background. Once the server is listening, it prints the URL to stdout. The URL ends in `#token=…`, a secret generated
+  for each run. On the first pageload, the page exchanges the token for a cookie, so reloads and new tabs on the same
+  address work in that browser.
+- To open it some other way, such as in a particular browser or a window of its
+  own, pass `--open-cmd <command>` (or set `SKEPSIS_OPEN` in the environment).
+  skepsis runs it with `sh -c` and passes the URL as `$1` (or appends it as the
+  last argument if the command doesn't mention `$1`), e.g.
+  `skepsis --open-cmd 'open -na "Google Chrome" --args --app="$1"'`. `--dev` mode
+  ignores `--open-cmd` because Vite opens the page itself.
+- Tabs are two columns wide by default. Pass `--tab-size <columns>` (or set
+  `SKEPSIS_TAB_SIZE` in the environment) to change that.
 
 ### jj examples
 
@@ -110,14 +106,11 @@ skepsis --interdiff -f mybranch@origin -t mybranch
                                  # (jj interdiff)
 ```
 
-In jj repos, `--interdiff` (used with `-f`, `-t`, or both) runs `jj interdiff`,
-rebasing the `--from` revision onto the `--to` revision's parents before
-diffing. After you amend and rebase a commit, `-f A -t B` includes upstream
-changes from the rebase, while `--interdiff` shows only what changed in the
-commit itself. A changed description shows as a file named
-`JJ-COMMIT-DESCRIPTION`. If rebasing `--from` conflicts, jj conflict markers
-appear as removed lines on the old side. Line expansion and inline comments are
-disabled for interdiffs (`--send` still works).
+In jj repos, `--interdiff` (with `-f`, `-t`, or both) runs `jj interdiff`,
+showing only what changed in a commit across an amend/rebase rather than
+upstream changes. Description changes appear as `JJ-COMMIT-DESCRIPTION`, and
+conflicts from rebasing `--from` show as removed lines. Line expansion and
+inline comments are disabled for interdiffs (`--send` still works).
 
 ### git examples
 
@@ -135,64 +128,41 @@ skepsis -f v1.2.0 -t v1.3.0      # compare two tags
 skepsis --git                    # force git in a jj-colocated repo
 ```
 
-## How it works
+### In the terminal
 
-The CLI starts a local HTTP server that shells out to `jj diff`
-or `git diff`, then serves the diff to a React frontend that uses
-[`@pierre/diffs`](https://diffs.com/) to render it with syntax highlighting.
+<img width="1512" height="952" alt="Side-by-side TUI diff view" src="https://github.com/user-attachments/assets/49b50521-c4f0-4939-bf0d-de21b1339318" />
 
-While the page is visible, it reruns the diff every few seconds in the
-background, and again as soon as you come back to the tab. When the diff has
-changed, it shows a toast with a Refresh button and a list of which files
-changed and by how many lines. The displayed diff never changes under you on
-its own. Pass `--no-poll` to turn this off.
+Pass `--tui` to review diffs in the terminal instead of a browser. It works as a standalone command with the same diff flags as the web UI (`-r`, `-f`, `-t`,
+`--git`, paths), or as a pager reading a patch from stdin.
 
-The npm package ships compiled CLI/server JavaScript plus a prebuilt frontend
-bundle, so installing or running with `npx` does not build anything. In dev
-mode (`--dev`), a Vite dev server runs alongside the API server with hot
-reload from a source checkout.
+Press `?` for shortcuts. Beyond vim-style navigation, folding, and search, the
+TUI supports side-by-side diffs (`s`, automatic at 160+ columns), a files panel
+(`b`), a fuzzy file picker (`ctrl-p`), inline PNG diffs in kitty-graphics
+terminals, and light/dark themes (`t`, matched to the terminal background by
+default).
 
-### Comments
+File viewed marks (`v`) are shared with the web UI; `V` marks a single hunk.
+Comments (`c`) work on cursor lines, `x`-selected lines, or mouse-selected text:
+they write `<review>` blocks into the working copy (press `R` on a `<review>`
+block to resolve it), or send JSON to `--send`. When both are available, `Enter`
+sends and `Ctrl-S` writes to the file. When diffing the working copy, `r`
+reloads the diff in place and background polling shows a notice when files
+change on disk (pass `--no-poll` to disable). As a pager for `jj diff`, `jj
+show`, or `jj interdiff` (on Linux, or macOS with Node 26+), skepsis inspects
+its parent process so `r`, polling, and `--send` metadata work just like
+standalone mode and the web UI.
 
-Review comments are inserted into the source files, so they show up in your VCS
-diff and are visible to coding agents. They can be resolved (deleted) from the
-UI. Comments are only enabled when the diff includes the working copy (e.g.,
-a revset ending in `@` for jj, or an open-ended range ending at the working
-tree for git), since that's where the inserted lines land. The default diff
-in both modes ends at the working copy, so comments are enabled by default.
-
-A comment goes in right after the line it's on. A comment on several lines goes
-after the last of them, and its open tag says how many it covers, counting up
-from the tag:
-
-```ts
-const start = Number(match[1])
-const end = Number(match[2])
-// <review covers="2 lines above">
-// What about NaN?
-// </review>
-```
-
-Selecting text in the diff also opens the comment box, to comment on part of a
-line rather than the whole thing. The box opens directly under the selection,
-and the selected text stays highlighted while you write. Selecting whole lines
-(a triple-click, say) is the same as commenting from the gutter. While the box
-is empty, clicking elsewhere in the code closes it, and ⌘C copies the selected
-text. The open tag quotes the selection, eliding the middle if it's long:
-`<review on="Number(match[1])">`.
-
-### Marking files viewed
-
-Viewed state is stored per file in `~/.local/share/skepsis/` using the file's
-content hash (the git object ID from the diff header). If the file changes, the
-hash no longer matches and it automatically shows as unviewed again.
+Browser-only flags (`--host`, `--port`, `--no-open`, `--open-cmd`, and `--dev`)
+can't be combined with `--tui`. See
+[Optional: TUI mode as diff pager](#optional-tui-mode-as-diff-pager) above for
+jj and git pager setup.
 
 ### Sending comments to another program
 
 `--send <command>` (or `SKEPSIS_SEND` in the environment) adds a **Send** button
 to the comment box, which pipes the comment to a shell command instead
 of writing it into the file. Use it to pass review comments straight to a coding
-agent, a tmux pane, or a log. There is not chat UI in skepsis (yet) so replies
+agent, a tmux pane, or a log. There is no chat UI in skepsis (yet) so replies
 from the agent will appear in that session, wherever it is. Send works
 in some cases that inline comments can't (because there is no file to write): on
 removed lines, and on diffs that don't end at the working copy. The **Comment**
@@ -200,17 +170,15 @@ button continues to write a `<review>` marker in the file as usual. When you
 send a comment on selected text, the message includes where the selection
 starts and ends.
 
-The only way to set the command is `--send` or `SKEPSIS_SEND`. skepsis never
-reads it from the repo contents, so reviewing someone else's branch
-can't make it run a command they chose. Only the page skepsis opened can
-trigger a send (see Security below).
+The command can only be set with `--send` or `SKEPSIS_SEND`, never from the repo
+itself. Only the page skepsis opened can trigger a send (see Security below).
 
 skepsis runs the command with `sh -c` in the directory it was started in. The
 command inherits skepsis's environment (which is how the agent samples find
-their session), plus `SKEPSIS_URL`, the page's address, and `SKEPSIS_ROOT`, the
-directory skepsis was started in. It gets the comment on stdin as one line of
-JSON whose `prompt` field is the whole comment as a message. Some sample
-commands to start from:
+their session), plus `SKEPSIS_URL` (the page's address, web UI only) and
+`SKEPSIS_ROOT` (the directory skepsis was started in). It gets the comment on
+stdin as one line of JSON whose `prompt` field is the whole comment as a
+message. Some sample commands to start from:
 
 ```sh
 # Claude Code. CLAUDE_CODE_MESSAGING_SOCKET is only set in commands the session
@@ -256,26 +224,22 @@ The JSON sent to stdin looks like this:
 }
 ````
 
-`side` is `additions` or `deletions`, and `lines` (1-based, inclusive) are in
-that side's numbering. `columns` is set when the comment is on selected text
-rather than whole lines: where the text starts in the first line and ends
-(exclusive) in the last, 0-based, in UTF-16 code units. The prompt then marks
-the text in the excerpt with `⟦` and `⟧`. `code` is an excerpt of that side around the lines
-commented on, in runs of consecutive lines, each with its own first and last
-line. There's more than one run when the lines commented on span lines the
-diff doesn't show. `changes` lists the changes among the
-lines commented on, or is null when they are all context lines. Each entry is
-one run of removed and added lines. It has `deletions` and `additions`, each
-the first and last line removed or added, in its own side's numbering, or null
-when that side has none. It also has `diff`, the change as a unified diff,
-which the prompt includes too. Where a side has more than 12 lines, `diff` has
-12 lines of each side, from two lines before the first line commented on, with
-`…` lines for what it leaves out. `blob` is the ID of the
-version of the file those line numbers refer to (old or new, by `side`), or
-null where the diff has none, as for an added file's old side or a pure
-rename. It's the version on the page, which is older than the file on disk if
-the file changed since the page last refreshed. `prompt` is all of it as plain text, for consumers that only want a
-message.
+- `side` and `lines`: `additions` or `deletions`, and the 1-based inclusive line
+  range in that side's numbering.
+- `columns`: set for text selections (0-based `[start, end)` UTF-16 code units
+  in the first and last line), or `null` for whole lines. `prompt` marks
+  selected text with `⟦` and `⟧`.
+- `code`: excerpt of that side around the commented lines, split into separate
+  runs if the range spans hidden lines.
+- `changes`: change runs touching the commented lines, or `null` if they are all
+  context. Each entry has `deletions` and `additions` line ranges (`null` when
+  that side has none) plus a unified `diff` snippet, capped at 12 lines per side
+  with `…` for omitted lines.
+- `blob`: git object ID of the file version shown when commenting (which may be
+  older than disk if the file changed before a refresh), or `null` when there is
+  none (e.g. an added file's old side or a pure rename).
+- `prompt`: the full comment formatted as plain text, for consumers that only
+  want a message.
 
 Exit 0 means the comment was delivered, and the page keeps the comment in the
 diff, under the line it was on, until you dismiss it or reload. skepsis ignores
@@ -302,6 +266,61 @@ isn't the page's own.
 
 </details>
 
+## How it works
+
+The CLI starts a local HTTP server that shells out to `jj diff`
+or `git diff`, then serves the diff to a React frontend that uses
+[`@pierre/diffs`](https://diffs.com/) to render it with syntax highlighting.
+In `--tui` mode, it skips the server and renders directly in the terminal
+using [`@pierre/highlights`](https://diffs.com/docs#highlights).
+
+While the page is visible, it reruns the diff every few seconds in the
+background, and again as soon as you come back to the tab. When the diff has
+changed, it shows a toast with a Refresh button and a list of which files
+changed and by how many lines. The displayed diff never changes under you on
+its own. Pass `--no-poll` to turn this off.
+
+The npm package ships compiled CLI/server JavaScript plus a prebuilt frontend
+bundle, so installing or running with `npx` does not build anything. In dev
+mode (`--dev`), a Vite dev server runs alongside the API server with hot
+reload from a source checkout.
+
+### Comments
+
+Review comments are inserted into the source files, so they show up in your VCS
+diff and are visible to coding agents. They can be resolved (deleted) from the
+UI. Comments are only enabled when the diff includes the working copy (e.g.,
+a revset ending in `@` for jj, or an open-ended range ending at the working
+tree for git), since that's where the inserted lines land. The default diff
+in both modes ends at the working copy, so comments are enabled by default.
+
+A comment goes in right after the line it's on. A comment on several lines goes
+after the last of them, and its open tag says how many it covers, counting up
+from the tag:
+
+```ts
+const start = Number(match[1])
+const end = Number(match[2])
+// <review covers="2 lines above">
+// What about NaN?
+// </review>
+```
+
+Selecting text in the diff opens the comment box for that selection (while the
+box is empty, ⌘C still copies the selection) and quotes it in the open tag,
+eliding the middle if long: `<review on="Number(match[1])">`.
+
+### Marking files viewed
+
+Viewed state is stored per file in `~/.local/share/skepsis/` using the file's
+content hash (the git object ID from the diff header). If the file changes, the
+hash no longer matches and it automatically shows as unviewed again.
+
+In `--tui` mode, `v` toggles a file's viewed mark (shared with the web UI), and
+`V` toggles a single hunk. Marking every hunk in a file marks the file itself.
+Files and hunks marked viewed start folded when you open a diff. The web UI
+doesn't support hunk-level viewed state yet.
+
 ## Embedding
 
 A Node server can mount the review page under any URL prefix, serving any
@@ -324,6 +343,9 @@ const res = await app.fetch(new Request(url, request))
 // The URL to open in the browser
 const page = `http://localhost:${port}${prefix}/#token=${app.token}`
 ```
+
+<details>
+<summary>Options, routing, and security</summary>
 
 `createApp` takes the same diff options as the CLI: `revisions`, or `from` and
 `to`, plus `interdiff` and `files`. It uses the CLI's default diff when
@@ -362,6 +384,8 @@ the guard on unless the host checks requests itself. With it on:
 
 A host that checks requests itself passes `guard: false`. `app.token` is then
 null, and the page's URL needs no fragment.
+
+</details>
 
 ## Development
 
@@ -406,6 +430,9 @@ version.
 
 ## Releases
 
+<details>
+<summary>Publishing releases and canaries</summary>
+
 To publish a release, bump the version and land the change on `main`:
 
 ```
@@ -428,3 +455,5 @@ click "Run workflow", and enter the PR number. It publishes the PR's head as
 version on the PR. The dispatched workflow requires the same `release`
 environment approval before publishing, and only accepts PRs from branches in
 this repo, not forks.
+
+</details>

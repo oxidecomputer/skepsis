@@ -1,0 +1,408 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 3708cdf..691bf13 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,4 +1,6 @@
+-on: push
++on: [push, pull_request]
+ jobs:
+   test:
+     runs-on: ubuntu-latest
++    steps:
++      - run: cargo test
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+new file mode 100644
+index 0000000..9da7505
+--- /dev/null
++++ b/CHANGELOG.md
+@@ -0,0 +1,7 @@
++# Changes
++
++## 0.2.0
++
++- Comments on line ranges (`end_line`)
++- `--theme`
++- The review server lists comments at `GET /comments`
+diff --git a/Cargo.toml b/Cargo.toml
+index 4166c76..de9d36a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,7 +1,12 @@
+ [package]
+ name = "skepsis"
+-version = "0.1.0"
+-edition = "2021"
++version = "0.2.0"
++edition = "2024"
++description = "A diff pager"
+ 
+ [dependencies]
+-crossterm = "0.28"
++crossterm = { version = "0.29", features = ["use-dev-tty"] }
++unicode-width = "0.2"
++
++[profile.release]
++lto = true
+diff --git a/README.md b/README.md
+index 6e2b5f7..1491e41 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,6 @@
+ # skepsis
+ 
+-A diff pager.
++A diff pager and reviewer for `jj diff`. See [the guide](docs/guide.md).
++
++1. Build it: `cargo build --release`
++2. Set it as the pager: `jj config set --user ui.pager skepsis`
+diff --git a/config/settings.json b/config/settings.json
+index 6c10926..e2d622c 100644
+--- a/config/settings.json
++++ b/config/settings.json
+@@ -1,5 +1,8 @@
+ {
+   "theme": "github-dark",
+   "tabWidth": 4,
+-  "wrap": true
++  "wrap": true,
++  "send": "jj-review comment",
++  "keys": { "files": "f", "picker": "ctrl-p" },
++  "highlight": null
+ }
+diff --git a/docs/diagram.png b/docs/diagram.png
+index 41927fb..0476594 100644
+Binary files a/docs/diagram.png and b/docs/diagram.png differ
+diff --git a/docs/guide.md b/docs/guide.md
+index 0853159..8273bcc 100644
+--- a/docs/guide.md
++++ b/docs/guide.md
+@@ -1,20 +1,48 @@
+ # Reviewing with skepsis
+ 
+-skepsis is a pager for `jj diff` that lets you comment on lines.
++skepsis is a pager for `jj diff` that lets you **comment on lines** and send
++the comments to another program. It reads the patch on stdin and the keys from
++the terminal, so it works as the pager `jj` starts.
++
++![How the patch and the keys reach skepsis](diagram.png)
+ 
+ ## Starting
+ 
+-Pipe a patch into it:
++Pipe a patch into it, and give it a command for the comments:
+ 
+ ```sh
+-jj diff --git | skepsis
++jj diff --git | skepsis --send 'jj-review comment'
+ ```
+ 
+ ## Keys
+ 
+ - `j` and `k` move the cursor
++- `f` shows the changed files, and `ctrl-p` finds one by name
++- `m` previews a Markdown file, like this one
+ - `q` quits
+ 
++| Key | Does | Needs |
++|-----|------|-------|
++| `c` | comment on the line | `--send` |
++| `s` | side by side | |
++| `y` | copy the lines | a clipboard |
++
+ ## Comments
+ 
+-Press `c` on a line to write a comment.
++Press `c` on a line to write a comment. Each comment goes to the command as
++one JSON object:
++
++```rust
++#[derive(serde::Deserialize)]
++struct Comment {
++    file: String,
++    line: u32,
++    end_line: Option<u32>,
++    text: String,
++}
++```
++
++> Comments are not saved by skepsis itself: the command decides what to do
++> with them.
++
++See the [jj docs on pagers](https://jj-vcs.github.io/jj/latest/config/#pager) to make skepsis the pager.
+diff --git a/scripts/release.py b/scripts/release.py
+index 1cf6267..60c4c8a 100644
+--- a/scripts/release.py
++++ b/scripts/release.py
+@@ -1 +1,2 @@
+-VERSION = "0.1.0"
++VERSION = "0.2.0"
++TAG = f"v{VERSION}"
+diff --git a/scripts/stat.py b/scripts/stat.py
+index 36efce9..40cd764 100644
+--- a/scripts/stat.py
++++ b/scripts/stat.py
+@@ -1,20 +1,31 @@
+-"""Count added and removed lines per file in a patch on stdin."""
++"""Count added and removed lines per file in a patch on stdin.
++
++Prints one line per file, then a total, like `git diff --stat` without the bars.
++"""
+ import sys
++from collections import defaultdict
+ 
+ 
+-def main():
+-    counts = {}
++def count(lines):
++    counts = defaultdict(lambda: [0, 0])
+     path = None
+-    for line in sys.stdin:
++    for line in lines:
+         if line.startswith("diff --git "):
+             path = line.split(" b/")[-1].strip()
+-            counts[path] = [0, 0]
+         elif line.startswith("+") and not line.startswith("+++"):
+             counts[path][0] += 1
+         elif line.startswith("-") and not line.startswith("---"):
+             counts[path][1] += 1
+-    for path, (add, rem) in counts.items():
++    return counts
++
++
++def main():
++    counts = count(sys.stdin)
++    for path, (add, rem) in sorted(counts.items()):
+         print(f"{add:5} {rem:5}  {path}")
++    total = [sum(c[i] for c in counts.values()) for i in (0, 1)]
++    print(f"{total[0]:5} {total[1]:5}  {len(counts)} files")
+ 
+ 
+-main()
++if __name__ == "__main__":
++    main()
+diff --git a/src/main.rs b/src/main.rs
+index 7281fb5..bbcc084 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,4 +1,7 @@
+ fn main() {
+-    let args: Vec<String> = std::env::args().collect();
+-    skepsis::run(&args);
++    let argv: Vec<String> = std::env::args().skip(1).collect();
++    if let Err(e) = skepsis::run(&argv) {
++        eprintln!("skepsis: {e}");
++        std::process::exit(1);
++    }
+ }
+diff --git a/src/parse.rs b/src/parse.rs
+index f34fab5..1cefae0 100644
+--- a/src/parse.rs
++++ b/src/parse.rs
+@@ -1,3 +1,7 @@
+ pub fn is_file_header(line: &str) -> bool {
+     line.starts_with("diff --git ")
+ }
++
++pub fn is_hunk_header(line: &str) -> bool {
++    line.starts_with("@@ ")
++}
+diff --git a/src/ranges.rs b/src/ranges.rs
+index 7b4e650..3abe65a 100644
+--- a/src/ranges.rs
++++ b/src/ranges.rs
+@@ -8,7 +8,8 @@ Usage: skepsis [OPTIONS] < patch
+ 
+ Options:
+   --send <command>   pipe each comment to a shell command
+-  --split            start in two columns
++  --split            start side by side
++  --theme <name>     color theme (default: "github-dark")
+ 
+ Keys:
+   j k     next or previous line
+@@ -17,7 +18,7 @@ Keys:
+ 
+ /*
+  * Ranges are half-open: `start` is in the range and `end` is not.
+- * An empty range has `start == end`.
++ * An empty range has `start == end`, and `merge` drops it.
+  */
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct Range {
+@@ -27,6 +28,7 @@ pub struct Range {
+ 
+ impl Range {
+     pub fn new(start: usize, end: usize) -> Self {
++        assert!(start <= end, "start {start} after end {end}");
+         Self { start, end }
+     }
+ 
+@@ -34,6 +36,10 @@ impl Range {
+         self.end - self.start
+     }
+ 
++    pub fn is_empty(&self) -> bool {
++        self.start == self.end
++    }
++
+     /// Whether the ranges share at least one line.
+     pub fn overlaps(&self, other: &Range) -> bool {
+         self.start < other.end && other.start < self.end
+@@ -42,17 +48,18 @@ impl Range {
+ 
+ impl fmt::Display for Range {
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+-        write!(f, "{}-{}", self.start, self.end)
++        write!(f, "{}..{}", self.start, self.end)
+     }
+ }
+ 
+-/// Merge overlapping ranges, in order.
++/// Merge overlapping and touching ranges, in order.
+ pub fn merge(mut ranges: Vec<Range>) -> Vec<Range> {
++    ranges.retain(|r| !r.is_empty());
+     ranges.sort_by_key(|r| r.start);
+-    let mut out: Vec<Range> = Vec::new();
++    let mut out: Vec<Range> = Vec::with_capacity(ranges.len());
+     for r in ranges {
+         match out.last_mut() {
+-            Some(last) if r.start < last.end => last.end = last.end.max(r.end),
++            Some(last) if r.start <= last.end => last.end = last.end.max(r.end),
+             _ => out.push(r),
+         }
+     }
+diff --git a/src/render/colors.rs b/src/render/colors.rs
+index 92f6494..6feb953 100644
+--- a/src/render/colors.rs
++++ b/src/render/colors.rs
+@@ -1 +1,2 @@
+ pub const ADD_BG: (u8, u8, u8) = (0x12, 0x26, 0x1e);
++pub const DEL_BG: (u8, u8, u8) = (0x2d, 0x15, 0x17);
+diff --git a/src/render/wrap.rs b/src/render/wrap.rs
+index f479820..68565c0 100644
+--- a/src/render/wrap.rs
++++ b/src/render/wrap.rs
+@@ -1,4 +1,5 @@
+-/// Split `text` at `width` columns.
+-pub fn wrap(text: &str, width: usize) -> Vec<&str> {
+-    text.as_bytes().chunks(width).map(|c| std::str::from_utf8(c).unwrap()).collect()
++/// Split `text` at `width` columns, by character.
++pub fn wrap(text: &str, width: usize) -> Vec<String> {
++    let chars: Vec<char> = text.chars().collect();
++    chars.chunks(width.max(1)).map(|c| c.iter().collect()).collect()
+ }
+diff --git a/web/CommentBox.tsx b/web/CommentBox.tsx
+index 3899c9c..0570082 100644
+--- a/web/CommentBox.tsx
++++ b/web/CommentBox.tsx
+@@ -1,11 +1,19 @@
+ import { useState } from "react";
+ 
+-export function CommentBox({ onSend }: { onSend: (text: string) => void }) {
++export function CommentBox({ onSend, line }: { onSend: (text: string) => void; line: number }) {
+   const [text, setText] = useState("");
+   return (
+-    <form onSubmit={() => onSend(text)}>
+-      <textarea value={text} onChange={(e) => setText(e.target.value)} />
+-      <button type="submit">Send</button>
++    <form
++      onSubmit={(e) => {
++        e.preventDefault();
++        if (text.trim()) onSend(text);
++      }}
++    >
++      <label htmlFor="comment">Line {line}</label>
++      <textarea id="comment" value={text} onChange={(e) => setText(e.target.value)} />
++      <button type="submit" disabled={!text.trim()}>
++        Send
++      </button>
+     </form>
+   );
+ }
+diff --git a/web/app.js b/web/app.js
+index 25891fc..0e91432 100644
+--- a/web/app.js
++++ b/web/app.js
+@@ -1,8 +1,12 @@
+-// Fetch the diff and draw it.
++// Fetch the diff and draw it, one section per file.
+ const res = await fetch("/diff");
++if (!res.ok) throw new Error(`GET /diff: ${res.status}`);
+ const files = await res.json();
++const main = document.getElementById("diff");
+ for (const f of files) {
++  const section = document.createElement("section");
+   const h = document.createElement("h2");
+-  h.textContent = f.path;
+-  document.getElementById("diff").append(h);
++  h.textContent = f.label ?? f.path;
++  section.append(h);
++  main.append(section);
+ }
+diff --git a/web/patch.ts b/web/patch.ts
+index 763f94d..1831740 100644
+--- a/web/patch.ts
++++ b/web/patch.ts
+@@ -1,3 +1,4 @@
+ export interface FileDiff {
+   path: string;
++  label?: string;
+ }
+diff --git a/web/server.ts b/web/server.ts
+index 0981a9c..4867f9c 100644
+--- a/web/server.ts
++++ b/web/server.ts
+@@ -7,13 +7,14 @@
+  *   POST /comment   one comment, as {"file", "line", "text"}
+  *
+  * Comments are kept in memory until the process exits; nothing is
+- * written to disk, so a restart loses them.
++ * saved, so a restart loses them. `GET /comments` lists them.
+  */
+ import { parsePatch, type FileDiff } from "./patch.ts";
+ 
+ interface Comment {
+   file: string;
+   line: number;
++  end_line?: number;
+   text: string;
+ }
+ 
+@@ -24,7 +25,7 @@ const page = (title: string) => `<!doctype html>
+   <head>
+     <title>${title}</title>
+     <style>
+-      body { font: 14px/1.4 monospace; }
++      body { font: 14px/1.4 ui-monospace, "SF Mono", monospace; }
+       .add { background: #12261e; }
+       .del { background: #2d1517; }
+     </style>
+@@ -35,7 +36,7 @@ const page = (title: string) => `<!doctype html>
+   </body>
+ </html>`;
+ 
+-export function serve(patch: string, port = 8080) {
++export function serve(patch: string, port = Number(process.env.PORT ?? 8080)) {
+   const files: FileDiff[] = parsePatch(patch);
+   return Bun.serve({
+     port,
+@@ -43,8 +44,11 @@ export function serve(patch: string, port = 8080) {
+       const url = new URL(req.url);
+       if (url.pathname === "/") return new Response(page("skepsis"), { headers: { "content-type": "text/html" } });
+       if (url.pathname === "/diff") return Response.json(files);
++      if (url.pathname === "/comments") return Response.json(comments);
+       if (url.pathname === "/comment" && req.method === "POST") {
+-        comments.push(await req.json());
++        const c: Comment = await req.json();
++        if (!c.text?.trim()) return new Response("empty comment", { status: 400 });
++        comments.push(c);
+         return new Response(null, { status: 204 });
+       }
+       return new Response("not found", { status: 404 });
+diff --git a/web/theme.json b/web/theme.json
+index 20a4c88..c5d77db 100644
+--- a/web/theme.json
++++ b/web/theme.json
+@@ -1 +1 @@
+-{ "add": "#12261e" }
++{ "add": "#12261e", "del": "#2d1517" }

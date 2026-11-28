@@ -31,8 +31,11 @@ export interface SendPayload extends SendInput {
 
 export type { SendInput }
 
+/** Builds the --send payload. `diffSource` is null when the TUI read a patch
+ *  from stdin without knowing the producing command, which is recorded as
+ *  `stdin` (matching jjr). */
 export function buildPayload(
-  diffSource: DiffArgs,
+  diffSource: DiffArgs | null,
   root: string,
   input: SendInput,
 ): SendPayload {
@@ -40,8 +43,8 @@ export function buildPayload(
     version: 1 as const,
     root,
     diff: {
-      command: displayCommand(diffSource),
-      toWorkingCopy: diffSource.toWorkingCopy,
+      command: diffSource ? displayCommand(diffSource) : 'stdin',
+      toWorkingCopy: diffSource?.toWorkingCopy ?? false,
     },
     file: input.file,
     side: input.side,
@@ -142,7 +145,11 @@ export function renderPrompt(p: Omit<SendPayload, 'prompt'>): string {
   ].join('\n\n')
 }
 
-export type SendResult = { ok: true; output: string } | { ok: false; error: string }
+/** On failure, `error` holds stderr or the exit status. When stderr is empty, `output` holds stdout
+ *  since some commands report errors there. */
+export type SendResult =
+  | { ok: true; output: string }
+  | { ok: false; error: string; output?: string }
 
 export interface RunOptions {
   /** Added to skepsis's own environment */
@@ -225,7 +232,16 @@ export function runSend(
         resolve({ ok: true, output: stdout() })
       } else {
         const status = signal ? `was killed (${signal})` : `exited with ${code}`
-        resolve({ ok: false, error: stderr() || `--send command ${status}` })
+        const error = stderr()
+        resolve(
+          error
+            ? { ok: false, error }
+            : {
+                ok: false,
+                error: `--send command ${status}`,
+                output: stdout() || undefined,
+              },
+        )
       }
     })
     // A command that never reads stdin (`true`) closes the pipe early; that's

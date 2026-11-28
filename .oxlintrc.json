@@ -99,7 +99,40 @@
           }
         ]
       }
+    },
+    {
+      // The TUI is the CLI's other mode: it shares core/ and shared/ with the
+      // server and the page but none of their code, and only the packages it
+      // bundles. Pierre's table of languages isn't in its package exports.
+      "files": ["tui/*.ts"],
+      "excludeFiles": ["tui/*.test.ts", "tui/harness.ts", "tui/pty.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "*",
+                  "!node:*",
+                  "!./*",
+                  "!../core/*",
+                  "!../shared/types.ts",
+                  "!../shared/lineContext.ts",
+                  "!../shared/reviewComments.ts",
+                  "!@pierre/highlights/*",
+                  "!@pierre/highlights/*/*",
+                  "!../node_modules/@pierre/highlights/dist/languages.js",
+                  "!get-east-asian-width",
+                  "!ts-pattern"
+                ],
+                "message": "tui/ may import only node: built-ins, tui/, core/, shared/types.ts and lineContext.ts, and the packages it bundles."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
-  "ignorePatterns": ["dist/", "node_modules/"]
+  "ignorePatterns": ["dist/", "node_modules/", "tui/fixtures/"]
 }

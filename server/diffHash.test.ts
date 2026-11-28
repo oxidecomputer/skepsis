@@ -34,7 +34,7 @@ afterAll(async () => {
 const diffSource: DiffArgs = {
   vcs: 'git',
   args: ['HEAD'],
-  toWorkingCopy: false,
+  toWorkingCopy: true,
   files: [],
   endpoints: null,
 }

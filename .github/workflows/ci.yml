@@ -36,6 +36,9 @@ jobs:
         run: npm run fmt:check
       - name: Test
         run: npm test
+      # Runs dist/cli.js --tui in a pseudo-terminal, so this must follow Build
+      - name: Terminal UI tests
+        run: npm run test:pty
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox
       # Runs against the built UI in dist/web, so this must follow Build

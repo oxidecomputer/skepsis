@@ -195,6 +195,10 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
   })
 
   app.post('/api/comment', zValidator('json', commentRequestSchema), async (c) => {
+    if (!commentsEnabled)
+      throw new HTTPException(403, {
+        message: 'Comments are only available when reviewing the working copy',
+      })
     const { file, afterLine, lineText, text, lineCount, quote } = c.req.valid('json')
     await requireInDiff(file)
     await insertComment(cwd, file, afterLine, lineText, text, lineCount, quote)
@@ -231,6 +235,10 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
   }
 
   app.delete('/api/comment', zValidator('json', commentDeleteSchema), async (c) => {
+    if (!commentsEnabled)
+      throw new HTTPException(403, {
+        message: 'Comments are only available when reviewing the working copy',
+      })
     const { file, line } = c.req.valid('json')
     await requireInDiff(file)
     await removeComment(cwd, file, line)

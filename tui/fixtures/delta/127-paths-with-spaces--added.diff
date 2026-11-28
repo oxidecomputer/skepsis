@@ -1,0 +1,14 @@
+diff --git a/nospace/file2 b/nospace/file2
+new file mode 100644
+index 0000000..4b1e3ad
+--- /dev/null
++++ b/nospace/file2
+@@ -0,0 +1 @@
++file2 contents
+diff --git a/with space/file1 b/with space/file1
+new file mode 100644
+index 0000000..b9ed5a3
+--- /dev/null
++++ b/with space/file1	
+@@ -0,0 +1 @@
++file1 contents
