@@ -9,6 +9,7 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import type { DiffArgs, FileHashes } from '../shared/types.ts'
+import { diffGitPaths, unquote } from './gitPaths.ts'
 
 function run(
   cmd: string,
@@ -142,7 +143,9 @@ export async function getDiff(
 
 /** The paths in a diff, including the old names of renames */
 export function diffPaths(diff: { patch: string; fileHashes: FileHashes }): Set<string> {
-  const renamedFrom = [...diff.patch.matchAll(/^rename from (.+)$/gm)].map((m) => m[1]!)
+  const renamedFrom = [...diff.patch.matchAll(/^rename from (.+)$/gm)].map((m) =>
+    unquote(m[1]!),
+  )
   return new Set([...Object.keys(diff.fileHashes), ...renamedFrom])
 }
 
@@ -157,7 +160,8 @@ export function patchHash(patch: string): string {
  * Format: "diff --git a/<path> b/<path>" followed by "index <old>..<new> <mode>".
  * The a//b/ prefixes are guaranteed by GIT_PREFIX_OVERRIDE / JJ_PREFIX_OVERRIDE
  * regardless of the user's diff config, and must match the names @pierre/diffs
- * parses on the client so viewed-state keys line up.
+ * parses on the client so viewed-state keys line up. Quoted paths are unquoted.
+ * Renamed files use the path from their `rename to` line.
  *
  * Pure renames and mode-only changes have no index line, so they get a hash
  * of their extended header lines instead. That changes when the rename or
@@ -182,14 +186,14 @@ export function extractFileHashes(patch: string, interdiff = false): FileHashes 
   }
 
   for (const line of patch.split('\n')) {
-    const diffMatch = line.match(/^diff --git a\/.+ b\/(.+)$/)
-    if (diffMatch) {
+    if (line.startsWith('diff --git ')) {
       hashBlock()
-      currentFile = diffMatch[1]!
+      currentFile = diffGitPaths(line.slice(11))[1]
       block = [line]
       continue
     }
     if (currentFile == null) continue
+    if (line.startsWith('rename to ')) currentFile = unquote(line.slice(10))
     if (line.startsWith('index ') && !interdiff) {
       const indexMatch = line.match(/^index [0-9a-f]+\.\.([0-9a-f]+)/)
       if (indexMatch) {

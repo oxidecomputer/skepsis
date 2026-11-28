@@ -41,12 +41,15 @@ interface Entry {
   timestamp: number
 }
 
-function viewedPath(cwd: string): string {
+export function viewedPath(cwd: string): string {
   const hash = createHash('sha256').update(cwd).digest('hex').slice(0, 12)
   return join(BASE_DIR, `${hash}.viewed`)
 }
 
-// Format: file\thash\ttimestamp
+// An empty first field indicates an encoded filename. Legacy records start with a nonempty path.
+const encodeFile = (file: string) =>
+  /[\t\n\r]/.test(file) ? '\t' + JSON.stringify(file) : file
+
 async function loadAll(cwd: string): Promise<Map<string, Entry[]>> {
   const map = new Map<string, Entry[]>()
   const cutoff = Date.now() - MAX_AGE_MS
@@ -56,7 +59,17 @@ async function loadAll(cwd: string): Promise<Map<string, Entry[]>> {
       if (!line) continue
       const parts = line.split('\t')
       if (parts.length < 2) continue
-      const file = parts[0]!
+      let file = parts[0]!
+      if (!file) {
+        parts.shift()
+        try {
+          const parsed: unknown = JSON.parse(parts[0]!)
+          if (typeof parsed !== 'string') continue
+          file = parsed
+        } catch {
+          continue
+        }
+      }
       const hash = parts[1]!
       const timestamp = parts[2] ? Number(parts[2]) : 0
       if (timestamp < cutoff) continue
@@ -74,7 +87,7 @@ async function saveAll(cwd: string, map: Map<string, Entry[]>): Promise<void> {
   const lines: string[] = []
   for (const [file, entries] of map) {
     for (const { hash, timestamp } of entries) {
-      lines.push(`${file}\t${hash}\t${timestamp}`)
+      lines.push(`${encodeFile(file)}\t${hash}\t${timestamp}`)
     }
   }
   await writeFile(viewedPath(cwd), lines.join('\n') + '\n')

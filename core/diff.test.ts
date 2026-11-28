@@ -6,7 +6,7 @@
  * Copyright Oxide Computer Company
  */
 
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parsePatchFiles } from '@pierre/diffs'
@@ -326,5 +326,43 @@ describe('diffPaths', () => {
     ].join('\n')
     const fileHashes = extractFileHashes(patch)
     expect(diffPaths({ patch, fileHashes })).toEqual(new Set(['new.ts', 'f.txt', 'old.ts']))
+  })
+})
+
+// Git quotes paths containing non-ASCII bytes, double quotes, or control
+// characters. Paths can also contain " b/". The web UI keys viewed marks by the
+// names @pierre/diffs produces, so extractFileHashes must match them.
+describe('paths git quotes (integration)', () => {
+  let dir: string
+  let patch: string
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'skepsis-diff-paths-'))
+    await run('git', ['init', '-q'], dir)
+    await mkdir(join(dir, 'x b'))
+    const write = (names: string[], text: string) =>
+      Promise.all(names.map((name) => writeFile(join(dir, name), text)))
+    await write(['café.txt', 'x b/y.txt', 'say "hi".txt', 'olé.txt'], 'one\ntwo\nthree\n')
+    await run('git', ['add', '.'], dir)
+    await run('git', ['commit', '-qm', 'init'], dir)
+    await write(['café.txt', 'x b/y.txt', 'say "hi".txt'], 'one\n2\nthree\n')
+    await run('git', ['mv', 'olé.txt', 'naïve.txt'], dir)
+    const { cmd, args } = diffCommand({ vcs: 'git', args: ['HEAD', '-M'], ...base })
+    ;({ stdout: patch } = await run(cmd, args, dir))
+  })
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('keys each file by the name @pierre/diffs gives it', () => {
+    expect(patch).toContain('"b/caf\\303\\251.txt"')
+    const names = parsePatchFiles(patch).flatMap((p) => p.files.map((f) => f.name))
+    expect(names.toSorted()).toEqual(['café.txt', 'naïve.txt', 'say "hi".txt', 'x b/y.txt'])
+    expect(Object.keys(extractFileHashes(patch)).toSorted()).toEqual(names.toSorted())
+  })
+
+  it("has a quoted rename's old name", () => {
+    expect(diffPaths({ patch, fileHashes: extractFileHashes(patch) })).toContain('olé.txt')
   })
 })
