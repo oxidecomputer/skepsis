@@ -245,6 +245,13 @@ export class Screen {
     this.fit()
   }
 
+  /** Moves the cursor to row `i` and scrolls it to the top of the viewport. */
+  moveToTop(i: number | undefined) {
+    if (i === undefined) return
+    this.cursor = i
+    this.placeAt(i, 0)
+  }
+
   first() {
     this.cursor = Math.max(0, this.rows.findIndex(isStop))
     this.scroll = [0, 0]
@@ -320,15 +327,15 @@ export class Screen {
     this.fit()
   }
 
-  /** Moves the cursor to row `i`, unfolding any enclosing file or hunk, and places it at screen
-   * line `y` (halfway down by default) if it was off screen. */
-  goTo(i: number, y = Math.floor(this.body / 2)) {
+  /** Moves the cursor to row `i`, unfolding any enclosing file or hunk, and places it halfway down
+   * the screen if it was off screen. */
+  goTo(i: number) {
     const row = this.rows[i]!
     if (row.kind !== 'file') this.foldedFiles[row.file] = false
     if (row.hunk >= 0 && row.kind !== 'hunk') this.foldedHunks[row.hunk] = false
     this.cursor = i
     this.anchor = undefined
-    if (this.lineOf(i) === undefined) this.placeAt(i, y)
+    if (this.lineOf(i) === undefined) this.placeAt(i, Math.floor(this.body / 2))
     this.clamp()
     this.fit()
   }

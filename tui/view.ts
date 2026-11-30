@@ -284,7 +284,8 @@ export class View {
 
   /** Scrolls file `fi`'s header to the top of the viewport. */
   goToFile(fi: number) {
-    this.screen.goTo(this.screen.files[fi]![0], 0)
+    this.screen.anchor = undefined
+    this.screen.moveToTop(this.screen.files[fi]![0])
   }
 
   /** Two-state toggle over the three-value layout setting, like the theme toggle (following
@@ -758,11 +759,11 @@ export class View {
       case 'n':
         return this.search
           ? this.goToMatch(s.cursor, true)
-          : s.moveTo(s.nextStop(true, isFile))
+          : s.moveToTop(s.nextStop(true, isFile))
       case 'N':
         return this.goToMatch(s.cursor, false)
       case 'p':
-        return this.search ? undefined : s.moveTo(s.nextStop(false, isFile))
+        return this.search ? undefined : s.moveToTop(s.nextStop(false, isFile))
       case 'J':
         return s.moveTo(s.nextStop(true, isHunk))
       case 'K':
