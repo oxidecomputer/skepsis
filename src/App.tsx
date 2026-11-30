@@ -59,7 +59,16 @@ import type {
   ThemeResponse,
   ViewedMap,
   FileHashes,
+  WalkthroughResponse,
 } from '../shared/types.ts'
+import {
+  parseWalkthrough,
+  resolveWalkthrough,
+  walkthroughOrder,
+  type ResolvedWalkthrough,
+} from '../shared/walkthrough.ts'
+import { Markdown } from './Markdown.tsx'
+import { Glide, jumpPart, layoutMargin } from './walkthroughLayout.ts'
 import {
   BARE_REVIEW_CLOSE_PATTERN,
   BARE_REVIEW_OPEN_PATTERN,
@@ -938,6 +947,23 @@ function CopyIcon() {
   )
 }
 
+/** Marks a walkthrough group or file that has review comments, with the
+ *  count in its label */
+function CommentMark({ count }: { count: number }) {
+  if (count === 0) return null
+  const label = `${count} comment${count === 1 ? '' : 's'}`
+  return (
+    <span className="wt-comments" role="img" title={label} aria-label={label}>
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M1 2.75C1 1.784 1.784 1 2.75 1h10.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 13.25 12H9.06l-2.573 2.573A1.458 1.458 0 0 1 4 13.543V12H2.75A1.75 1.75 0 0 1 1 10.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h4.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"
+        />
+      </svg>
+    </span>
+  )
+}
+
 function CheckIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -1241,6 +1267,611 @@ function FileTreePanel({
   return <FileTree className="file-tree" model={model} />
 }
 
+// --- Walkthrough sidebar ---
+
+/** Which sidebar shows when there is a walkthrough. Kept per browser, like
+ *  the tree's open state. */
+type SidebarMode = 'walkthrough' | 'files'
+const SIDEBAR_MODE_KEY = 'skepsis.sidebarMode'
+function loadSidebarMode(): SidebarMode {
+  try {
+    return localStorage.getItem(SIDEBAR_MODE_KEY) === 'files' ? 'files' : 'walkthrough'
+  } catch {
+    return 'walkthrough'
+  }
+}
+function saveSidebarMode(mode: SidebarMode) {
+  try {
+    localStorage.setItem(SIDEBAR_MODE_KEY, mode)
+  } catch {
+    // private mode or blocked storage: the choice lasts for this page only
+  }
+}
+
+interface DisplayGroup {
+  title: string
+  body: string
+  files: string[]
+  key: string
+  /** 1-based position, or 0 for the files the walkthrough leaves out */
+  number: number
+}
+
+/** The groups to show: the walkthrough's, then one for the files it leaves
+ *  out. */
+function displayGroups(walkthrough: ResolvedWalkthrough | null): DisplayGroup[] {
+  if (!walkthrough) return []
+  const gs = walkthrough.groups.map((g, i) => ({ ...g, key: `g${i}`, number: i + 1 }))
+  if (walkthrough.uncovered.length)
+    gs.push({
+      title: 'Not in the walkthrough',
+      body: '',
+      files: walkthrough.uncovered,
+      key: 'uncovered',
+      number: 0,
+    })
+  return gs
+}
+
+/** Space between the banner and the first file */
+const MARGIN_GAP = 12
+/** Space between margin cards, and between them and the margin's ends */
+const CARD_GAP = 6
+/** How long a walkthrough card takes to glide to a new place */
+const GLIDE_MS = 250
+
+/** Scrolls the diff for a wheel over the walkthrough, which has no scrolling
+ *  of its own, unless the wheel is over a card that can scroll that way
+ *  itself (one taller than the view). */
+function forwardWheel(e: WheelEvent, scroller: HTMLElement) {
+  if (e.ctrlKey) return // pinch zoom
+  const card = (e.target as Element).closest?.('.wt-card')
+  if (card && card.scrollHeight > card.clientHeight) {
+    const canScroll =
+      e.deltaY < 0
+        ? card.scrollTop > 0
+        : card.scrollTop + card.clientHeight < card.scrollHeight
+    if (canScroll) return
+  }
+  e.preventDefault()
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scroller.clientHeight : 1
+  scroller.scrollBy({ top: e.deltaY * unit, left: 0, behavior: 'instant' })
+}
+
+type FileStats = ReadonlyMap<string, { additions: number; deletions: number }>
+/** How many review comments each file has, written in or sent */
+type CommentCounts = ReadonlyMap<string, number>
+
+const groupComments = (files: readonly string[], comments: CommentCounts) =>
+  files.reduce((n, f) => n + (comments.get(f) ?? 0), 0)
+
+/** A group's files: a checkbox that marks each viewed, its path, which
+ *  focuses it, and its line counts. */
+function WalkthroughFiles({
+  files,
+  viewed,
+  stats,
+  comments,
+  focusedFile,
+  onSelectFile,
+  onToggleViewed,
+}: {
+  files: readonly string[]
+  viewed: ReadonlySet<string>
+  stats: FileStats
+  comments: CommentCounts
+  focusedFile: string | null
+  onSelectFile: (path: string) => void
+  onToggleViewed: (path: string) => void
+}) {
+  return (
+    <ul className="wt-files">
+      {files.map((f) => {
+        const slash = f.lastIndexOf('/')
+        const st = stats.get(f)
+        return (
+          <li
+            key={f}
+            className={
+              'wt-file' +
+              (f === focusedFile ? ' focused' : '') +
+              (viewed.has(f) ? ' viewed' : '')
+            }
+          >
+            <input
+              type="checkbox"
+              className="wt-viewed"
+              checked={viewed.has(f)}
+              aria-label={`Viewed ${f}`}
+              title={viewed.has(f) ? 'Mark unviewed' : 'Mark viewed'}
+              onChange={() => onToggleViewed(f)}
+            />
+            <button
+              type="button"
+              className="wt-file-name"
+              title={f}
+              onClick={() => onSelectFile(f)}
+            >
+              <span className="wt-file-path">
+                <span className="wt-file-dir">{f.slice(0, slash + 1)}</span>
+                {f.slice(slash + 1)}
+              </span>
+              {st && (
+                <span className="wt-file-stats">
+                  {st.additions > 0 && <span className="add">+{st.additions}</span>}
+                  {st.deletions > 0 && <span className="del">−{st.deletions}</span>}
+                </span>
+              )}
+              <CommentMark count={comments.get(f) ?? 0} />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** What WalkthroughMargin's last layout put where, so the next can tell a
+ *  jump from a scroll, and each card's easing out of its jumps */
+interface MarginState {
+  scrollTop: number
+  active: number
+  targets: Map<string, number>
+  glides: Map<string, Glide>
+  frame: number
+  /** How far down the banner reaches into the margin */
+  inset: number
+}
+
+/** Moves the cards to their targets plus whatever's left of their glides,
+ *  and keeps doing so each frame until the glides end */
+function paintCards(
+  root: HTMLElement,
+  cards: ReadonlyMap<string, HTMLElement>,
+  st: MarginState,
+) {
+  cancelAnimationFrame(st.frame)
+  const now = performance.now()
+  let moving = false
+  for (const [key, target] of st.targets) {
+    const card = cards.get(key)
+    const glide = st.glides.get(key)
+    if (!card) continue
+    const y = target + (glide?.at(now) ?? 0)
+    moving ||= !!glide?.moving
+    // Off screen, a card is hidden so that nothing can focus it. So is one
+    // that would poke up into the banner, when there are too many to fit
+    // below it.
+    const offScreen =
+      y + card.offsetHeight < 0 ||
+      y > root.clientHeight ||
+      (st.inset > 0 && y < st.inset - 1)
+    card.style.visibility = offScreen ? 'hidden' : ''
+    card.style.transform = `translateY(${y}px)`
+  }
+  if (moving) st.frame = requestAnimationFrame(() => paintCards(root, cards, st))
+}
+
+/**
+ * The walkthrough as notes in a margin beside the diff, scrolling with it.
+ * The active group (the focused file's) shows its prose, and the rest are
+ * one-line rows, so every group is a click away. Each card sits level with
+ * its group's first file where it can, and otherwise stacks at the top or
+ * bottom of the margin (see layoutMargin).
+ *
+ * Positions come from CodeView's layout (getTopForItem), in the diff's scroll
+ * coordinates, and are set on the cards directly rather than through React
+ * state, since they change on every scroll frame.
+ *
+ * This can't be CSS (position: sticky, say): the cards follow files in
+ * another element's scroll, CodeView virtualizes those files so most aren't
+ * in the DOM to anchor to, and each one that is sits in its own shadow root.
+ * CSS does what doesn't depend on the files: cards opening and closing, and
+ * their colors and padding.
+ */
+function WalkthroughMargin({
+  walkthrough,
+  viewed,
+  stats,
+  comments,
+  focusedFile,
+  items,
+  getTop,
+  isJumping,
+  onSelectFile,
+  onToggleViewed,
+}: {
+  walkthrough: ResolvedWalkthrough | null
+  viewed: ReadonlySet<string>
+  stats: FileStats
+  comments: CommentCounts
+  focusedFile: string | null
+  /** The diff's items, which the layout follows */
+  items: readonly CodeViewDiffItem<AnnotationMeta>[]
+  getTop: (id: string) => number | undefined
+  /** Whether the diff is scrolling because the page moved it (n/p, a click)
+   *  rather than the user, so that the cards glide rather than jump */
+  isJumping: () => boolean
+  onSelectFile: (path: string) => void
+  onToggleViewed: (path: string) => void
+}) {
+  const groups = useMemo(
+    () => displayGroups(walkthrough).filter((g) => g.files.length > 0),
+    [walkthrough],
+  )
+  const activeKey = groups.find(
+    (g) => focusedFile != null && g.files.includes(focusedFile),
+  )?.key
+  const rootRef = useRef<HTMLElement>(null)
+  const cardsRef = useRef(new Map<string, HTMLElement>())
+  const getTopRef = useRef(getTop)
+  getTopRef.current = getTop
+  const firstItemRef = useRef(items[0]?.id)
+  firstItemRef.current = items[0]?.id
+  const isJumpingRef = useRef(isJumping)
+  isJumpingRef.current = isJumping
+  const last = useRef<MarginState>({
+    scrollTop: 0,
+    active: -1,
+    targets: new Map(),
+    glides: new Map(),
+    frame: 0,
+    inset: 0,
+  })
+
+  const scroller = useCallback(
+    () =>
+      rootRef.current?.parentElement?.querySelector<HTMLElement>('.codeview-root') ?? null,
+    [],
+  )
+
+  const activeIndex = groups.findIndex((g) => g.key === activeKey)
+  const layout = useCallback(() => {
+    const sc = scroller()
+    const root = rootRef.current
+    if (!sc || !root) return
+    const cards = groups.map((g) => cardsRef.current.get(g.key))
+    // The banner spans the margin above the first file, so while any of it
+    // shows, the cards are laid out in the room below it
+    const first = firstItemRef.current
+    const firstTop = first === undefined ? undefined : getTopRef.current(first)
+    const inset =
+      firstTop === undefined ? 0 : Math.max(0, firstTop - sc.scrollTop - MARGIN_GAP)
+    root.style.setProperty('--wt-inset', `${inset}px`)
+    const ys = layoutMargin(
+      cards.map((card, i) => {
+        const top = getTopRef.current(groups[i]!.files[0]!)
+        return {
+          natural: top === undefined ? null : top - sc.scrollTop - inset,
+          height: card?.offsetHeight ?? 0,
+        }
+      }),
+      activeIndex,
+      root.clientHeight - inset,
+      CARD_GAP,
+    ).map((y) => y + inset)
+    const st = last.current
+    st.inset = inset
+    const now = performance.now()
+    const scrolled = sc.scrollTop - st.scrollTop
+    const cause =
+      activeIndex !== st.active ||
+      isJumpingRef.current() ||
+      Math.abs(scrolled) > root.clientHeight / 2
+        ? 'jump'
+        : 'scroll'
+    const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    const targets = new Map<string, number>()
+    groups.forEach((g, i) => {
+      const prev = st.targets.get(g.key)
+      targets.set(g.key, ys[i]!)
+      let glide = st.glides.get(g.key)
+      if (!glide) st.glides.set(g.key, (glide = new Glide(GLIDE_MS)))
+      // Start from where it was, less what the scroll explains
+      if (prev !== undefined && animate)
+        glide.add(-jumpPart(prev, ys[i]!, scrolled, cause), now)
+    })
+    for (const key of st.glides.keys()) if (!targets.has(key)) st.glides.delete(key)
+    st.targets = targets
+    st.scrollTop = sc.scrollTop
+    st.active = activeIndex
+    paintCards(root, cardsRef.current, st)
+  }, [groups, activeIndex, scroller])
+
+  // Lay out after every render (items change on collapse, expand, and
+  // refetch), on scroll, and whenever the diff's content or a card resizes:
+  // CodeView measures files after it renders them, which moves the ones
+  // below without a scroll.
+  useLayoutEffect(() => {
+    layout()
+  })
+  useEffect(() => {
+    const sc = scroller()
+    const root = rootRef.current
+    if (!sc || !root) return
+    const frame = { id: 0 }
+    const schedule = () => {
+      cancelAnimationFrame(frame.id)
+      frame.id = requestAnimationFrame(layout)
+    }
+    sc.addEventListener('scroll', layout, { passive: true })
+    const ro = new ResizeObserver(schedule)
+    if (sc.firstElementChild) ro.observe(sc.firstElementChild)
+    ro.observe(sc)
+    for (const card of cardsRef.current.values()) ro.observe(card)
+    const onWheel = (e: WheelEvent) => forwardWheel(e, sc)
+    root.addEventListener('wheel', onWheel, { passive: false })
+    const st = last.current
+    return () => {
+      cancelAnimationFrame(frame.id)
+      cancelAnimationFrame(st.frame)
+      sc.removeEventListener('scroll', layout)
+      ro.disconnect()
+      root.removeEventListener('wheel', onWheel)
+    }
+  }, [layout, scroller, items])
+
+  return (
+    <aside className="walkthrough-margin" ref={rootRef} aria-label="Walkthrough">
+      {groups.map((g) => {
+        const done = g.files.filter((f) => viewed.has(f)).length
+        return (
+          <section
+            key={g.key}
+            data-group={g.key}
+            ref={(el) => {
+              if (el) cardsRef.current.set(g.key, el)
+              else cardsRef.current.delete(g.key)
+            }}
+            className={
+              'wt-card' +
+              (g.key === activeKey ? ' active' : '') +
+              (g.number === 0 ? ' wt-uncovered' : '')
+            }
+          >
+            <h3>
+              <button
+                type="button"
+                className="wt-group-title"
+                onClick={() => onSelectFile(g.files[0]!)}
+              >
+                {g.number > 0 && <span className="wt-number">{g.number}</span>}
+                <span className="wt-title-text">{g.title}</span>
+              </button>
+              <CommentMark count={groupComments(g.files, comments)} />
+              <span
+                className={'wt-count' + (done === g.files.length ? ' done' : '')}
+                title={`${done} of ${g.files.length} files viewed`}
+              >
+                {done}/{g.files.length}
+              </span>
+            </h3>
+            {/* Rendered for every card, so that opening and closing can
+                animate: CSS shrinks an inactive card's body to nothing and
+                then hides it */}
+            <div className="wt-card-body">
+              <div className="wt-card-body-clip">
+                <div className="wt-card-body-content">
+                  {g.body && (
+                    <div className="wt-prose">
+                      <Markdown source={g.body} />
+                    </div>
+                  )}
+                  {g.number === 0 && (
+                    <p className="wt-uncovered-note">
+                      {g.files.length === 1 ? 'This file isn’t' : 'These files aren’t'} in
+                      any group.
+                    </p>
+                  )}
+                  <WalkthroughFiles
+                    files={g.files}
+                    viewed={viewed}
+                    stats={stats}
+                    comments={comments}
+                    focusedFile={focusedFile}
+                    onSelectFile={onSelectFile}
+                    onToggleViewed={onToggleViewed}
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+        )
+      })}
+    </aside>
+  )
+}
+
+/** The walkthrough's title, file, problems, and introduction, which head
+ *  both the banner and the panel */
+function WalkthroughSummary({
+  path,
+  walkthrough,
+  error,
+}: {
+  path: string
+  walkthrough: ResolvedWalkthrough | null
+  error: string | null
+}) {
+  return (
+    <>
+      <header className="wt-header">
+        <h2>{walkthrough?.title ?? 'Walkthrough'}</h2>
+        {/* An absolute path is outside the repo, where only its name helps */}
+        <code className="wt-path" title={path}>
+          {path.startsWith('/') ? path.slice(path.lastIndexOf('/') + 1) : path}
+        </code>
+      </header>
+      {error && <div className="wt-notice">{error}</div>}
+      {walkthrough && walkthrough.problems.length > 0 && (
+        <details className="wt-problems">
+          <summary>
+            {walkthrough.problems.length} problem
+            {walkthrough.problems.length === 1 ? '' : 's'} in the walkthrough
+          </summary>
+          <ul>
+            {walkthrough.problems.map((p) => (
+              <li key={`${p.line}:${p.message}`}>
+                <span className="wt-problem-line">line {p.line}</span> {p.message}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {walkthrough?.intro && (
+        <div className="wt-prose wt-intro">
+          <Markdown source={walkthrough.intro} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * The walkthrough's title, introduction, and problems, across the top of the
+ * diff and the margin. CodeView has no items other than files, so this sits
+ * over the empty CodeView header that leaves room for it above the first
+ * file (the height reported through onHeight) and moves with the diff's
+ * scroll.
+ */
+function WalkthroughBanner({
+  path,
+  walkthrough,
+  error,
+  onHeight,
+}: {
+  path: string
+  walkthrough: ResolvedWalkthrough | null
+  error: string | null
+  onHeight: (height: number) => void
+}) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const bannerRef = useRef<HTMLDivElement>(null)
+  const onHeightRef = useRef(onHeight)
+  onHeightRef.current = onHeight
+  useEffect(() => {
+    const root = rootRef.current
+    const banner = bannerRef.current
+    const sc = root?.parentElement?.querySelector<HTMLElement>('.codeview-root')
+    if (!root || !banner || !sc) return
+    const follow = () => {
+      banner.style.transform = `translateY(${-sc.scrollTop}px)`
+    }
+    follow()
+    sc.addEventListener('scroll', follow, { passive: true })
+    const ro = new ResizeObserver(() =>
+      onHeightRef.current(Math.ceil(banner.offsetHeight) + MARGIN_GAP),
+    )
+    ro.observe(banner)
+    const onWheel = (e: WheelEvent) => forwardWheel(e, sc)
+    banner.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      sc.removeEventListener('scroll', follow)
+      ro.disconnect()
+      banner.removeEventListener('wheel', onWheel)
+      onHeightRef.current(0)
+    }
+  }, [])
+
+  return (
+    <div className="wt-banner-clip" ref={rootRef}>
+      <div className="wt-banner" ref={bannerRef}>
+        <WalkthroughSummary path={path} walkthrough={walkthrough} error={error} />
+      </div>
+    </div>
+  )
+}
+
+/** The walkthrough's groups, in order, plus the files it leaves out. The
+ *  group holding the focused file is highlighted and kept in view. On a phone,
+ *  where there's no room for the margin, this is the walkthrough. */
+function WalkthroughPanel({
+  path,
+  walkthrough,
+  error,
+  viewed,
+  stats,
+  comments,
+  focusedFile,
+  onSelectFile,
+  onToggleViewed,
+}: {
+  path: string
+  walkthrough: ResolvedWalkthrough | null
+  error: string | null
+  viewed: ReadonlySet<string>
+  stats: FileStats
+  comments: CommentCounts
+  focusedFile: string | null
+  onSelectFile: (path: string) => void
+  onToggleViewed: (path: string) => void
+}) {
+  const groups = useMemo(() => displayGroups(walkthrough), [walkthrough])
+  const active = groups.find((g) => focusedFile != null && g.files.includes(focusedFile))
+  const activeKey = active?.key
+  const rootRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!activeKey) return
+    const el = rootRef.current?.querySelector(`[data-group="${activeKey}"]`)
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [activeKey])
+
+  return (
+    <aside className="walkthrough-panel" ref={rootRef} aria-label="Walkthrough">
+      <WalkthroughSummary path={path} walkthrough={walkthrough} error={error} />
+      {groups.map((g) => {
+        const done = g.files.filter((f) => viewed.has(f)).length
+        return (
+          <section
+            key={g.key}
+            data-group={g.key}
+            className={
+              'wt-group' +
+              (g.key === activeKey ? ' active' : '') +
+              (g.number === 0 ? ' wt-uncovered' : '')
+            }
+          >
+            <h3>
+              <button
+                type="button"
+                className="wt-group-title"
+                disabled={g.files.length === 0}
+                onClick={() => g.files[0] && onSelectFile(g.files[0])}
+              >
+                {g.number > 0 && <span className="wt-number">{g.number}</span>}
+                <span className="wt-title-text">{g.title}</span>
+              </button>
+              <CommentMark count={groupComments(g.files, comments)} />
+              {g.files.length > 0 && (
+                <span
+                  className={'wt-count' + (done === g.files.length ? ' done' : '')}
+                  title={`${done} of ${g.files.length} files viewed`}
+                >
+                  {done}/{g.files.length}
+                </span>
+              )}
+            </h3>
+            {g.body && (
+              <div className="wt-prose">
+                <Markdown source={g.body} />
+              </div>
+            )}
+            <WalkthroughFiles
+              files={g.files}
+              viewed={viewed}
+              stats={stats}
+              comments={comments}
+              focusedFile={focusedFile}
+              onSelectFile={onSelectFile}
+              onToggleViewed={onToggleViewed}
+            />
+          </section>
+        )
+      })}
+    </aside>
+  )
+}
+
 // The file tree's search box, or null when the tree is hidden. The box is
 // always rendered; reach into the (open) shadow root for it.
 function treeSearchInput(): HTMLInputElement | null {
@@ -1260,6 +1891,8 @@ function focusTreeSearch(): boolean {
 function ProgressBar({
   treeOpen,
   onToggleTree,
+  sidebarMode,
+  onToggleSidebarMode,
   command,
   fileHashes,
   viewed,
@@ -1270,6 +1903,9 @@ function ProgressBar({
 }: {
   treeOpen: boolean
   onToggleTree: () => void
+  /** Null without a walkthrough, when there's nothing to switch between */
+  sidebarMode: SidebarMode | null
+  onToggleSidebarMode: () => void
   command: string
   fileHashes: FileHashes
   viewed: ViewedMap
@@ -1307,6 +1943,27 @@ function ProgressBar({
           <SidebarIcon open={treeOpen} />
         </button>
       </Tip>
+      {sidebarMode && (
+        <Tip
+          text={
+            <>
+              {sidebarMode === 'walkthrough'
+                ? 'Show the file tree, in path order'
+                : 'Show the walkthrough, in its order'}{' '}
+              <kbd>w</kbd>
+            </>
+          }
+        >
+          <button
+            type="button"
+            className={'sidebar-mode-button' + (sidebarMode === 'walkthrough' ? ' on' : '')}
+            aria-pressed={sidebarMode === 'walkthrough'}
+            onClick={onToggleSidebarMode}
+          >
+            Walkthrough
+          </button>
+        </Tip>
+      )}
       {/* title gives a native tooltip when the command is ellipsized */}
       <code className="diff-command" title={command}>
         {command}
@@ -1400,6 +2057,8 @@ const SHORTCUTS: [string, string, 'send'?][] = [
   ['s', 'Toggle split mode (responsive / unified)'],
   ['t', 'Toggle light / dark'],
   ['b', 'Toggle file tree'],
+  ['w', 'Switch between walkthrough and file tree'],
+  ['[ / ]', 'Previous / next walkthrough group'],
   [SEARCH_KEYS, 'Search files'],
   [FIND_KEYS, 'Find in diff'],
   ['c', 'Comment on line'],
@@ -1647,6 +2306,18 @@ function DiffView() {
     [isNarrow],
   )
   const toggleTree = useCallback(() => setTreeOpen(!treeOpen), [setTreeOpen, treeOpen])
+  const [sidebarModeState, setSidebarModeState] = useState(loadSidebarMode)
+  // Height of the walkthrough banner, which CodeView leaves room for
+  const [bannerHeight, setBannerHeight] = useState(0)
+  // The room is an empty CodeView header rather than layout.paddingTop.
+  // CodeView works out which files to render from the scroll position less
+  // the header's height but not the padding's, so padding shrinks what it
+  // renders above the view; with too little there, its sticky container
+  // pushes the files up and a file jumped to lands under the top edge.
+  const renderBannerRoom = useCallback(
+    () => <div className="wt-banner-room" style={{ height: bannerHeight }} />,
+    [bannerHeight],
+  )
   // Set when Cmd/Ctrl+K had to open the sidebar first; the search box gets
   // focus once the tree has rendered.
   const focusSearchOnOpen = useRef(false)
@@ -1654,7 +2325,7 @@ function DiffView() {
     if (!treeOpen || !focusSearchOnOpen.current) return
     focusSearchOnOpen.current = false
     requestAnimationFrame(() => focusTreeSearch())
-  }, [treeOpen])
+  }, [treeOpen, sidebarModeState])
   // Files the user expanded via the header's expand-all-lines button: these are
   // re-parsed with whole-file context so every collapsed region is revealed.
   const [expandedFiles, setExpandedFiles] = useState<Record<string, boolean>>({})
@@ -2120,12 +2791,55 @@ function DiffView() {
     return set
   }, [data, viewed])
 
+  // The walkthrough is fetched on its own and polled, so an agent can write
+  // or rewrite it while the page is open. It changes no code, so it's swapped
+  // in directly rather than waiting for Refresh as the diff does.
+  const walkthroughPath = data?.walkthrough ?? null
+  const { data: walkthroughData, error: walkthroughError } = useQuery({
+    queryKey: ['walkthrough'],
+    queryFn: () => apiFetch<WalkthroughResponse>('api/walkthrough'),
+    enabled: walkthroughPath != null,
+    refetchInterval: data?.poll ? POLL_MS : false,
+    retry: false,
+  })
+  const walkthrough = useMemo(() => {
+    if (!walkthroughData) return null
+    return resolveWalkthrough(
+      parseWalkthrough(walkthroughData.source),
+      patchFiles.map((f) => ({ path: f.name, oldPath: f.prevName })),
+    )
+  }, [walkthroughData, patchFiles])
+  const sidebarMode: SidebarMode | null = walkthroughPath == null ? null : sidebarModeState
+  const toggleSidebarMode = useCallback(() => {
+    if (walkthroughPath == null) return
+    const next = sidebarModeState === 'walkthrough' ? 'files' : 'walkthrough'
+    saveSidebarMode(next)
+    setSidebarModeState(next)
+    // Switching is a request to see the other sidebar, so open it
+    setTreeOpen(true)
+  }, [walkthroughPath, sidebarModeState, setTreeOpen])
+  // In walkthrough mode the diff follows the walkthrough's order, so n/p and
+  // scrolling go through it group by group.
+  const fileOrder = useMemo(
+    () =>
+      sidebarMode === 'walkthrough' && walkthrough ? walkthroughOrder(walkthrough) : null,
+    [sidebarMode, walkthrough],
+  )
+  const fileStats = useMemo(
+    () => new Map(patchFiles.map((f) => [f.name, getFileStats(f)])),
+    [patchFiles],
+  )
+
   const commentsEnabled = data?.commentsEnabled ?? false
   const send = data?.send ?? false
 
   const [showHelp, setShowHelp] = useState(false)
   const [showCommentsInfo, setShowCommentsInfo] = useState(false)
   const codeViewRef = useRef<CodeViewHandle<AnnotationMeta, undefined>>(null)
+  const getItemTop = useCallback(
+    (id: string) => codeViewRef.current?.getInstance()?.getTopForItem(id),
+    [],
+  )
   // Clicking the gutter "+" leaves a line selection behind, and the library
   // pins the "+" to a selection. Clear it once the comment box closes, or the
   // "+" stops following the pointer.
@@ -2163,6 +2877,7 @@ function DiffView() {
       programmaticScrollRef.current = false
     }, 200)
   }, [])
+  const isProgrammaticScroll = useCallback(() => programmaticScrollRef.current, [])
 
   // Mirror items in a ref so onScroll can stay identity-stable.
   const itemsRef = useRef<readonly CodeViewDiffItem<AnnotationMeta>[]>([])
@@ -2197,7 +2912,7 @@ function DiffView() {
   )
   const items = useMemo<CodeViewDiffItem<AnnotationMeta>[]>(() => {
     if (!data) return []
-    return files.map((fileDiff, i) => {
+    const list = files.map((fileDiff, i) => {
       const name = fileDiff.name
       // The worker pool caches highlighted output by cacheKey, which the
       // library defaults to the file name. A refetched diff with new content
@@ -2265,10 +2980,25 @@ function DiffView() {
         annotations,
         collapsed: isCollapsed,
         version,
-      }
+      } satisfies CodeViewDiffItem<AnnotationMeta>
     })
-  }, [files, patchFiles, data, composing, sent, collapsed, commentsEnabled])
+    if (!fileOrder) return list
+    const at = (id: string) => fileOrder.get(id) ?? Infinity
+    return list.toSorted((a, b) => at(a.id) - at(b.id))
+  }, [files, patchFiles, data, composing, sent, collapsed, commentsEnabled, fileOrder])
   itemsRef.current = items
+  const commentCounts = useMemo(
+    () =>
+      new Map(
+        items.map((it) => [
+          it.id,
+          (it.annotations ?? []).filter(
+            (a) => a.metadata?.type === 'review' || a.metadata?.type === 'sent',
+          ).length,
+        ]),
+      ),
+    [items],
+  )
 
   // The header highlight falls back to the first file before any focus exists
   // or when the focused file is no longer in the diff (e.g. removed by a
@@ -2291,6 +3021,20 @@ function DiffView() {
       pendingAnchorRef.current = name
     }
   }, [])
+
+  // Marks a file viewed, collapsing it, or unviewed, opening it: the file
+  // header's checkbox, v, and the walkthrough's checkboxes
+  const toggleViewed = useCallback(
+    (name: string) => {
+      const hash = data?.fileHashes[name]
+      if (!hash) return
+      const mark = viewed[name] !== hash
+      anchorIfTopFile(name)
+      setCollapsed((prev) => ({ ...prev, [name]: mark }))
+      markMutation.mutate({ file: name, hash, mark })
+    },
+    [data, viewed, anchorIfTopFile, markMutation],
+  )
 
   // Scroll a file's header to the top of the viewport. CodeView's scrollTo
   // marks the target settled on the first frame, before the newly rendered
@@ -2407,13 +3151,7 @@ function DiffView() {
             anchorIfTopFile(name)
             setCollapsed((prev) => ({ ...prev, [name]: !isCollapsed }))
           }}
-          onToggleViewed={() => {
-            if (!hash) return
-            const mark = !isViewed
-            anchorIfTopFile(name)
-            setCollapsed((prev) => ({ ...prev, [name]: mark }))
-            markMutation.mutate({ file: name, hash, mark })
-          }}
+          onToggleViewed={() => toggleViewed(name)}
           onToggleExpand={() => {
             anchorIfTopFile(name)
             const willExpand = !(expandedFiles[name] ?? false)
@@ -2433,7 +3171,7 @@ function DiffView() {
       collapsed,
       expandable,
       expandedFiles,
-      markMutation,
+      toggleViewed,
       anchorIfTopFile,
       effectiveFocused,
     ],
@@ -2731,8 +3469,11 @@ function DiffView() {
       // edge, where the sticky header pins anyway, so the file tree sidebar's
       // top border lines up with it whether or not the diff is scrolled.
       // gap 12 (default 8) separates file cards; 8 read as too tight.
-      // paddingBottom is the library default.
-      layout: { paddingTop: 0, paddingBottom: 8, gap: 12 },
+      // paddingBottom is the library's 8 plus the 16 that used to be the
+      // scroller's CSS padding (see .codeview-root in styles.css). The
+      // walkthrough banner's room is the CodeView header, not paddingTop
+      // (see renderBannerRoom).
+      layout: { paddingTop: 0, paddingBottom: 24, gap: MARGIN_GAP },
       // We bind Cmd/Ctrl+F globally on window so it works before the diff is
       // focused and from the file tree or a comment box.
       searchOptions: { disableShortcuts: true },
@@ -2880,7 +3621,9 @@ function DiffView() {
         e.preventDefault()
         if (!focusTreeSearch()) {
           focusSearchOnOpen.current = true
-          setTreeOpen(true)
+          // The search box is the file tree's, so leave the walkthrough
+          if (sidebarMode === 'walkthrough') toggleSidebarMode()
+          else setTreeOpen(true)
         }
         return
       }
@@ -2916,8 +3659,13 @@ function DiffView() {
         return
       }
       // Events from the tree's shadow root are retargeted to its host.
+      // A checkbox (the walkthrough's viewed boxes) takes no typing, so
+      // shortcuts still work once one is clicked.
       const origin = e.composedPath()[0]
-      if (origin instanceof HTMLTextAreaElement || origin instanceof HTMLInputElement)
+      if (
+        origin instanceof HTMLTextAreaElement ||
+        (origin instanceof HTMLInputElement && origin.type !== 'checkbox')
+      )
         return
       if (e.ctrlKey || e.metaKey || e.altKey) return
 
@@ -2951,6 +3699,24 @@ function DiffView() {
           scrollItemToStart(targetId)
           const lines = fileLines.get(targetId)
           setCursor(lines?.length ? { file: targetId, line: lines[0]! } : null)
+          break
+        }
+        case '[':
+        case ']': {
+          // Previous / next walkthrough group, by its first file. [ goes to
+          // the start of the current group first, as p does for a file.
+          if (showHelp || composing || sidebarMode !== 'walkthrough' || !walkthrough) break
+          e.preventDefault()
+          const groups = displayGroups(walkthrough).filter((g) => g.files.length > 0)
+          const curId = items[currentIndex()]?.id
+          const cur = groups.findIndex((g) => curId != null && g.files.includes(curId))
+          const target =
+            e.key === ']'
+              ? groups[cur + 1]
+              : cur > 0 && groups[cur]!.files[0] === curId
+                ? groups[cur - 1]
+                : groups[Math.max(cur, 0)]
+          if (target) onTreeSelect(target.files[0]!)
           break
         }
         case 'j':
@@ -3012,13 +3778,7 @@ function DiffView() {
         case 'v': {
           if (showHelp || composing || items.length === 0) break
           e.preventDefault()
-          const name = items[currentIndex()]!.id
-          const hash = data?.fileHashes[name]
-          if (!hash) break
-          const mark = viewed[name] !== hash
-          anchorIfTopFile(name)
-          setCollapsed((prev) => ({ ...prev, [name]: mark }))
-          markMutation.mutate({ file: name, hash, mark })
+          toggleViewed(items[currentIndex()]!.id)
           break
         }
         case '?':
@@ -3052,6 +3812,12 @@ function DiffView() {
           if (showHelp || composing) break
           e.preventDefault()
           toggleTree()
+          break
+        }
+        case 'w': {
+          if (showHelp || composing || sidebarMode === null) break
+          e.preventDefault()
+          toggleSidebarMode()
           break
         }
         case 's': {
@@ -3156,6 +3922,7 @@ function DiffView() {
     viewed,
     markMutation,
     anchorIfTopFile,
+    toggleViewed,
     fileLines,
     commentsEnabled,
     openComposer,
@@ -3166,6 +3933,10 @@ function DiffView() {
     treeOpen,
     setTreeOpen,
     toggleTree,
+    sidebarMode,
+    toggleSidebarMode,
+    walkthrough,
+    onTreeSelect,
     toggleTheme,
     diffChanged,
     refreshDiff,
@@ -3224,6 +3995,8 @@ function DiffView() {
           <ProgressBar
             treeOpen={treeOpen}
             onToggleTree={toggleTree}
+            sidebarMode={sidebarMode}
+            onToggleSidebarMode={toggleSidebarMode}
             command={data.revset}
             fileHashes={fileHashes}
             viewed={viewed}
@@ -3278,7 +4051,34 @@ function DiffView() {
             }
           }}
         >
-          {treeOpen && (
+          {treeOpen && sidebarMode === 'walkthrough' && !isNarrow && (
+            <WalkthroughMargin
+              walkthrough={walkthrough}
+              viewed={viewedFiles}
+              focusedFile={effectiveFocused}
+              items={items}
+              getTop={getItemTop}
+              isJumping={isProgrammaticScroll}
+              stats={fileStats}
+              comments={commentCounts}
+              onSelectFile={onTreeSelect}
+              onToggleViewed={toggleViewed}
+            />
+          )}
+          {treeOpen && sidebarMode === 'walkthrough' && isNarrow && (
+            <WalkthroughPanel
+              path={walkthroughPath!}
+              walkthrough={walkthrough}
+              error={walkthroughError ? walkthroughError.message : null}
+              viewed={viewedFiles}
+              stats={fileStats}
+              comments={commentCounts}
+              focusedFile={effectiveFocused}
+              onSelectFile={onTreeSelect}
+              onToggleViewed={toggleViewed}
+            />
+          )}
+          {treeOpen && sidebarMode !== 'walkthrough' && (
             <FileTreePanel
               paths={treePaths}
               gitStatus={treeStatus}
@@ -3299,7 +4099,16 @@ function DiffView() {
             onScroll={onScroll}
             renderCustomHeader={renderCustomHeader}
             renderAnnotation={renderAnnotation}
+            renderCodeViewHeader={renderBannerRoom}
           />
+          {treeOpen && sidebarMode === 'walkthrough' && !isNarrow && (
+            <WalkthroughBanner
+              path={walkthroughPath!}
+              walkthrough={walkthrough}
+              error={walkthroughError ? walkthroughError.message : null}
+              onHeight={setBannerHeight}
+            />
+          )}
           {composing?.text?.columns &&
             createPortal(
               renderComposer(
