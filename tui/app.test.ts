@@ -84,6 +84,30 @@ it('n and p go by file outside a search, and n and N by match in one', async () 
   expect(v.file).toBe(0)
 })
 
+it('n and p put the file header on the top line, unless that scrolls past the end', async () => {
+  const patch = Object.entries({ 'a.txt': 10, 'b.txt': 10, 'c.txt': 2 })
+    .map(
+      ([name, n]) =>
+        `diff --git a/${name} b/${name}\nnew file mode 100644\n--- /dev/null\n+++ b/${name}\n` +
+        `@@ -0,0 +1,${n} @@\n${Array.from({ length: n }, (_, i) => `+line ${i + 1}\n`).join('')}`,
+    )
+    .join('')
+  const run = await open(patch, { height: 8 })
+  const body = () => run.screen().split('\n').slice(0, -1)
+  const header = (name: string) => body().findIndex((l) => l.slice(1).startsWith(name))
+  await run.type('n')
+  expect(header('b.txt')).toBe(0)
+  // The last file is too short to reach the top, so the diff's last row ends on the bottom line.
+  await run.type('n')
+  expect(header('c.txt')).toBe(body().length - 4)
+  expect(body().at(-1)).toMatch(/\+line 2\b/)
+  // p puts the header at the top even when it was already on screen.
+  await run.type('p<wheel-up 5 3>j')
+  expect(header('b.txt')).toBeGreaterThan(0)
+  await run.type('p')
+  expect(header('b.txt')).toBe(0)
+})
+
 it('a search shows its query, count, and keys at the left of the status row', async () => {
   const run = await open(basic)
   await run.type('/thi<enter>')
