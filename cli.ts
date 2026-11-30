@@ -9,7 +9,7 @@
 
 import { spawn } from 'child_process'
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { isatty } from 'node:tty'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
@@ -81,6 +81,12 @@ const program = new Command()
       'add a Send button that pipes the comment to this shell command',
     ).env('SKEPSIS_SEND'),
   )
+  .option(
+    '--walkthrough <file>',
+    'show this walkthrough beside the diff: markdown that groups and explains the files (see --walkthrough-format)',
+  )
+  .option('--check', 'check the --walkthrough file against the diff and exit')
+  .option('--walkthrough-format', 'print how to write a walkthrough (for agents) and exit')
   .argument('[files...]', 'Limit diff to these paths (passed through to jj/git)')
   .addHelpText(
     'after',
@@ -105,6 +111,15 @@ function fail(message: string): never {
   console.error(message)
   process.exit(1)
 }
+
+if (opts.walkthroughFormat) {
+  const { WALKTHROUGH_FORMAT } = await import('./core/walkthrough.ts')
+  process.stdout.write(WALKTHROUGH_FORMAT)
+  process.exit(0)
+}
+if (opts.check && !opts.walkthrough) fail('--check needs --walkthrough')
+// Relative to where skepsis runs, which the server's cwd also is
+const walkthrough = opts.walkthrough ? resolve(opts.walkthrough) : null
 
 const hostname = opts.host
 // An empty --open-cmd means the system opener. An empty --send turns sending
@@ -139,6 +154,7 @@ async function startTui() {
     port: '--port',
     open: '--no-open',
     openCmd: '--open-cmd',
+    walkthrough: '--walkthrough',
   }
   const given = Object.entries(browserFlags).filter(
     ([key]) => program.getOptionValueSource(key as keyof typeof opts) === 'cli',
@@ -193,6 +209,16 @@ function requireCheckoutRoot(): string {
   return checkoutRoot
 }
 
+/** --check: reports on the walkthrough and exits, 1 if it has problems. */
+async function checkWalkthroughAndExit(path: string): Promise<never> {
+  const { checkWalkthrough, formatCheck } = await import('./core/walkthrough.ts')
+  const w = await checkWalkthrough(resolveDiffSource(), cwd, path).catch((err: Error) =>
+    fail(err.message),
+  )
+  console.info(formatCheck(opts.walkthrough!, w))
+  process.exit(w.problems.length ? 1 : 0)
+}
+
 async function startBrowser() {
   if (send && !LOOPBACK.has(hostname === '::1' ? '[::1]' : hostname)) {
     fail(
@@ -220,6 +246,7 @@ async function startBrowser() {
     poll: opts.poll,
     send,
     tabSize: opts.tabSize,
+    walkthrough,
   }).catch((err: Error) => {
     console.error(err.message)
     return cleanup(1)
@@ -262,5 +289,6 @@ async function startBrowser() {
 }
 
 // Kept last so all top-level bindings above are initialized before either runs.
+if (opts.check && walkthrough) await checkWalkthroughAndExit(walkthrough)
 if (opts.tui) await startTui()
 else await startBrowser()

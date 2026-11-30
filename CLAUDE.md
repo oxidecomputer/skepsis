@@ -46,9 +46,9 @@ library's. `core/` has the modules that don't need HTTP: building and running
 the diff, viewed state (`marks.ts` adds the TUI's hunk marks to the page's file
 marks), the send payload and the `--send` command, file contents,
 generated-file detection, and the settings the page and the TUI share. It
-imports only Node built-ins, other `core/` modules, and `shared/types.ts`, so
-importing it loads no packages, which keeps the TUI's startup fast. An oxlint
-override enforces this. `server/` is the Hono API (`app.ts` builds it,
+imports only Node built-ins, other `core/` modules, `shared/types.ts`, and
+`shared/walkthrough.ts` (which has no imports), so importing it loads no
+packages, which keeps the TUI's startup fast. An oxlint override enforces this. `server/` is the Hono API (`app.ts` builds it,
 `main.ts` serves it for the CLI). `cli.ts` imports `server/` only where it
 starts the server, so `--help` and argument errors don't load it.
 `core/comment.ts` and `core/commentSyntax.ts` are the one exception to

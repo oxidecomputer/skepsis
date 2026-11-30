@@ -142,7 +142,16 @@ export interface DiffResponse {
   commentSyntaxes: Record<string, FileCommentSyntax>
   /** Files the page starts collapsed (see core/generated.ts) */
   generated: string[]
+  /** The --walkthrough file as given, or null without one. The page fetches
+   *  its text from /api/walkthrough. */
+  walkthrough: string | null
   error?: string
+}
+
+/** The walkthrough file's text, read afresh on each request so that an agent
+ *  can rewrite it while the page is open (see shared/walkthrough.ts). */
+export interface WalkthroughResponse {
+  source: string
 }
 
 /** Full file contents at each diff endpoint. A side is `null` when the file

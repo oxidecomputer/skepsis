@@ -10,7 +10,8 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { zValidator } from '@hono/zod-validator'
-import { basename, join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { basename, join, relative } from 'node:path'
 import type { DiffArgs } from '../shared/types.ts'
 import { diffPaths, getDiff, patchHash } from '../core/diff.ts'
 import { commentsAllowed } from '../core/diffSource.ts'
@@ -42,6 +43,7 @@ import type {
   OkResponse,
   ErrorResponse,
   ThemeResponse,
+  WalkthroughResponse,
 } from '../shared/types.ts'
 
 export interface BuildOptions {
@@ -59,6 +61,10 @@ export interface BuildOptions {
   guard?: boolean
   /** Tab width in columns (default: DEFAULT_TAB_SIZE) */
   tabSize?: number
+  /** Absolute path of a walkthrough file (see shared/walkthrough.ts) for the
+   *  page to show beside the diff. It's read on each request, so it can be
+   *  written after the server starts and rewritten while the page is open. */
+  walkthrough?: string | null
 }
 
 /** A fetch handler for the page and its API, rooted at `/` */
@@ -73,7 +79,12 @@ export interface App {
  *  fails. */
 export async function buildApp(opts: BuildOptions): Promise<App> {
   const { diffSource, cwd, poll = true, send, guard = true } = opts
-  const { tabSize = DEFAULT_TAB_SIZE } = opts
+  const { tabSize = DEFAULT_TAB_SIZE, walkthrough = null } = opts
+  // How the page and errors name the walkthrough: relative to the repo, or
+  // absolute when it's outside it (a scratch file, say)
+  const walkthroughName =
+    walkthrough &&
+    (relative(cwd, walkthrough).startsWith('..') ? walkthrough : relative(cwd, walkthrough))
   // The paths in the latest diff. A request's path is joined onto the repo
   // directory, so the routes that read or write files only take one of these:
   // `../` could otherwise reach anything the process can.
@@ -144,7 +155,27 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
       viewed,
       commentSyntaxes,
       generated,
+      walkthrough: walkthroughName,
     } satisfies DiffResponse)
+  })
+
+  app.get('/api/walkthrough', async (c) => {
+    if (!walkthrough)
+      return c.json(
+        { error: 'no walkthrough (--walkthrough)' } satisfies ErrorResponse,
+        404,
+      )
+    const source = await readFile(walkthrough, 'utf8').catch(
+      (err: NodeJS.ErrnoException) => {
+        throw new HTTPException(404, {
+          message:
+            err.code === 'ENOENT'
+              ? `${walkthroughName} doesn't exist yet`
+              : `Can't read ${walkthroughName}: ${err.message}`,
+        })
+      },
+    )
+    return c.json({ source } satisfies WalkthroughResponse)
   })
 
   // Polled every few seconds while the page is visible. Requests that arrive

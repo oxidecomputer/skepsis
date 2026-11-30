@@ -12,7 +12,13 @@ import { join } from 'node:path'
 import { parsePatchFiles } from '@pierre/diffs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiffArgs } from '../shared/types.ts'
-import { diffCommand, diffPaths, extractFileHashes, normalizeJjRenames } from './diff.ts'
+import {
+  diffCommand,
+  diffFileList,
+  diffPaths,
+  extractFileHashes,
+  normalizeJjRenames,
+} from './diff.ts'
 import { isolateVcsConfig, requireJj, run } from '../testUtil.ts'
 
 const base = { toWorkingCopy: true, files: [], endpoints: null }
@@ -326,6 +332,29 @@ describe('diffPaths', () => {
     ].join('\n')
     const fileHashes = extractFileHashes(patch)
     expect(diffPaths({ patch, fileHashes })).toEqual(new Set(['new.ts', 'f.txt', 'old.ts']))
+  })
+})
+
+describe('diffFileList', () => {
+  it('pairs each renamed file with its old name, quoted or not', () => {
+    const patch = [
+      'diff --git a/old.ts b/new.ts',
+      'similarity index 100%',
+      'rename from old.ts',
+      'rename to new.ts',
+      'diff --git "a/\\303\\251.txt" "b/\\303\\251 2.txt"',
+      'similarity index 100%',
+      'rename from "\\303\\251.txt"',
+      'rename to "\\303\\251 2.txt"',
+      'diff --git a/f.txt b/f.txt',
+      'index 1111111..2222222 100644',
+    ].join('\n')
+    const fileHashes = extractFileHashes(patch)
+    expect(diffFileList({ patch, fileHashes })).toEqual([
+      { path: 'new.ts', oldPath: 'old.ts' },
+      { path: 'é 2.txt', oldPath: 'é.txt' },
+      { path: 'f.txt', oldPath: null },
+    ])
   })
 })
 

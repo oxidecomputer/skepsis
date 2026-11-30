@@ -149,6 +149,23 @@ export function diffPaths(diff: { patch: string; fileHashes: FileHashes }): Set<
   return new Set([...Object.keys(diff.fileHashes), ...renamedFrom])
 }
 
+/** The files in a diff, each with its old name if it was renamed */
+export function diffFileList(diff: {
+  patch: string
+  fileHashes: FileHashes
+}): { path: string; oldPath: string | null }[] {
+  const oldPaths = new Map(
+    [...diff.patch.matchAll(/^rename from (.+)\nrename to (.+)$/gm)].map((m) => [
+      unquote(m[2]!),
+      unquote(m[1]!),
+    ]),
+  )
+  return Object.keys(diff.fileHashes).map((path) => ({
+    path,
+    oldPath: oldPaths.get(path) ?? null,
+  }))
+}
+
 /** A short content hash of the whole patch, so the page can ask whether the
  *  diff changed without fetching it. */
 export function patchHash(patch: string): string {

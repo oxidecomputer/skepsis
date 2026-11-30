@@ -54,7 +54,8 @@
   "overrides": [
     {
       // For the TUI's startup time: core/ imports only Node built-ins, other
-      // core/ modules, and shared/types.ts, so the TUI and the CLI's early
+      // core/ modules, and shared/types.ts (and shared/walkthrough.ts, which
+      // has no imports of its own), so the TUI and the CLI's early
       // exits never load Hono, zod, or any other package. `./*` doesn't match
       // across `/`, so core/ has no subdirectories.
       "files": ["core/*.ts"],
@@ -65,8 +66,34 @@
           {
             "patterns": [
               {
-                "group": ["*", "!node:*", "!node:*/*", "!./*", "!../shared/types.ts"],
-                "message": "core/ may import only node: built-ins, core/, and shared/types.ts."
+                "group": [
+                  "*",
+                  "!node:*",
+                  "!node:*/*",
+                  "!./*",
+                  "!../shared/types.ts",
+                  "!../shared/walkthrough.ts"
+                ],
+                "message": "core/ may import only node: built-ins, core/, shared/types.ts, and shared/walkthrough.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // core/ may import shared/walkthrough.ts (above) only because it has no
+      // imports of its own, so loading it loads nothing else. The page shares
+      // it with the CLI's --check, so it can't move into core/.
+      "files": ["shared/walkthrough.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*"],
+                "message": "shared/walkthrough.ts must not import anything: core/ imports it (see the core/ override)."
               }
             ]
           }

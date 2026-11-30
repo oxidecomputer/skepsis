@@ -103,3 +103,35 @@ it('rejects comment mutations when the diff does not end at the working copy', a
   )
   expect(del.status).toBe(403)
 })
+
+it('serves the walkthrough fresh on each request, and 404s until it exists', async () => {
+  const dir = await repo('walk', 'w1\n', 'w2\n')
+  const path = join(dir, 'review.md')
+  const app = await buildApp({ cwd: dir, diffSource, guard: false, walkthrough: path })
+  const get = () => app.fetch(new Request('https://example.ts.net/api/walkthrough'))
+
+  expect(((await json(app, '/api/diff')) as DiffResponse).walkthrough).toBe('review.md')
+  const missing = await get()
+  expect(missing.status).toBe(404)
+  expect(await missing.json()).toEqual({ error: "review.md doesn't exist yet" })
+
+  await writeFile(path, '## One\n@file f.txt\n')
+  expect(await (await get()).json()).toEqual({ source: '## One\n@file f.txt\n' })
+  await writeFile(path, '## Two\n@file f.txt\n')
+  expect(await (await get()).json()).toEqual({ source: '## Two\n@file f.txt\n' })
+})
+
+it('has no walkthrough without the option', async () => {
+  const dir = await repo('nowalk', 'n1\n', 'n2\n')
+  const app = await buildApp({ cwd: dir, diffSource, guard: false })
+  expect(((await json(app, '/api/diff')) as DiffResponse).walkthrough).toBeNull()
+  const res = await app.fetch(new Request('https://example.ts.net/api/walkthrough'))
+  expect(res.status).toBe(404)
+})
+
+it('names a walkthrough outside the repo by its absolute path', async () => {
+  const dir = await repo('walkout', 'o1\n', 'o2\n')
+  const path = join(tmp, 'outside.md')
+  const app = await buildApp({ cwd: dir, diffSource, guard: false, walkthrough: path })
+  expect(((await json(app, '/api/diff')) as DiffResponse).walkthrough).toBe(path)
+})
