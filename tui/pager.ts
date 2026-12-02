@@ -244,8 +244,20 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
 
 /** Reads the patch or runs the diff command. On failure, restores the terminal, prints the error,
  * and exits with status 1, as skepsis does for the browser. */
-async function readPatch({ diffSource, cwd }: TuiOptions, term: Terminal): Promise<string> {
-  const { getDiff } = await import('../core/diff.ts')
+async function readPatch(
+  { diffSource, cwd, pager }: TuiOptions,
+  term: Terminal,
+): Promise<string> {
+  const { getDiff, normalizePatch } = await import('../core/diff.ts')
+  if (pager && diffSource.vcs === null) {
+    // As a pager, output that isn't a patch (such as --stat) is shown as it is.
+    const text = await diffSource.read()
+    try {
+      return normalizePatch(text)
+    } catch {
+      return text
+    }
+  }
   try {
     return (await getDiff(diffSource, cwd)).patch
   } catch (err) {
