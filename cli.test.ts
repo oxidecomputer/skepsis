@@ -111,7 +111,7 @@ describe('--interdiff', () => {
     expect(data.patch).toContain('+feature, reworded')
     expect(data.patch).toContain('+d')
     expect(data.patch).not.toContain('up.txt')
-    expect(data.interdiff).toBe(true)
+    expect(data.source).toBe('interdiff')
     expect(data.expandable).toBe(false)
   })
 

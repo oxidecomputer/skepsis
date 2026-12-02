@@ -48,7 +48,7 @@ it('serves the diff the revision options select, behind the token', async () => 
 
   const headers = { [TOKEN_HEADER]: app.token! }
   const diff = (await (await get(app, '/api/diff', headers)).json()) as DiffResponse
-  expect(diff.vcs).toBe('git')
+  expect(diff.source).toBe('git')
   expect(diff.revset).toBe('git diff HEAD')
   expect(diff.patch).toContain('-before\n+after')
   expect(diff.send).toBe(false)

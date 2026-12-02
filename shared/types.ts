@@ -135,10 +135,10 @@ export interface DiffResponse {
   repo: string
   /** The absolute path of that directory */
   cwd: string
-  vcs: 'jj' | 'git'
-  /** Whether this is a `jj interdiff`, which has no inline comments or hunk
+  /** What produced the patch, which decides how the page explains what it
+   *  doesn't offer: an interdiff or a patch has no inline comments or hunk
    *  expansion */
-  interdiff: boolean
+  source: 'jj' | 'git' | 'interdiff' | 'patch'
   commentsEnabled: boolean
   /** Whether diff endpoints resolved, so /api/file-contents can serve full
    *  file contents for hunk expansion. */
