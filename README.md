@@ -9,7 +9,7 @@ A fast, fully local code review UI for the browser and terminal. Review your (or
 - GitHub-style split or unified diff view with syntax highlighting
 - Mark files as viewed
 - Inline review comments are written directly into source files as code comments or piped to a specified command
-- Works with [jj](https://jj-vcs.dev/) and git (tries jj first, falls back to git)
+- Works with [jj](https://jj-vcs.dev/) and git (tries jj first, falls back to git), or with a patch from anywhere
 - Vim-style navigation shortcuts (press `?` to see the list)
 
 https://github.com/user-attachments/assets/698365ab-964c-4e38-a605-82bec4879f60
@@ -128,12 +128,32 @@ skepsis -f v1.2.0 -t v1.3.0      # compare two tags
 skepsis --git                    # force git in a jj-colocated repo
 ```
 
+### Patches
+
+`--patch <file>` shows a unified diff in place of running jj or git: output of
+`git diff`, `jj diff --git`, `gh pr diff`, or `diff -u`. skepsis doesn't need
+to run in a repository for it.
+
+```
+skepsis --patch change.diff              # a patch file, read again when it changes
+gh pr diff 123 | skepsis --patch -       # a patch on stdin
+diff -u old.md new.md | skepsis --patch -
+skepsis --tui --patch change.diff        # in the terminal
+```
+
+skepsis reads a patch file again whenever it checks for changes, so rewriting
+the file works like a change to the working copy. It reads a patch on stdin
+once and doesn't check it for changes. A patch has no working copy to write
+comments into and no full files to expand, so inline comments and line
+expansion are off. Viewed marks and `--send` work as usual. `--patch` can't be
+combined with `-r`, `-f`, `-t`, `--interdiff`, `--git`, or paths.
+
 ### In the terminal
 
 <img width="1512" height="952" alt="Side-by-side TUI diff view" src="https://github.com/user-attachments/assets/49b50521-c4f0-4939-bf0d-de21b1339318" />
 
 Pass `--tui` to review diffs in the terminal instead of a browser. It works as a standalone command with the same diff flags as the web UI (`-r`, `-f`, `-t`,
-`--git`, paths), or as a pager reading a patch from stdin.
+`--git`, `--patch`, paths), or as a pager reading a patch from stdin.
 
 Press `?` for shortcuts. Beyond vim-style navigation, folding, and search, the
 TUI supports side-by-side diffs (`s`, automatic at 160+ columns), a files panel
@@ -269,7 +289,7 @@ isn't the page's own.
 ## How it works
 
 The CLI starts a local HTTP server that shells out to `jj diff`
-or `git diff`, then serves the diff to a React frontend that uses
+or `git diff` (or reads the `--patch` file), then serves the diff to a React frontend that uses
 [`@pierre/diffs`](https://diffs.com/) to render it with syntax highlighting.
 In `--tui` mode, it skips the server and renders directly in the terminal
 using [`@pierre/highlights`](https://diffs.com/docs#highlights).
@@ -293,6 +313,7 @@ UI. Comments are only enabled when the diff includes the working copy (e.g.,
 a revset ending in `@` for jj, or an open-ended range ending at the working
 tree for git), since that's where the inserted lines land. The default diff
 in both modes ends at the working copy, so comments are enabled by default.
+They're off for `--patch`, which has no working copy.
 
 A comment goes in right after the line it's on. A comment on several lines goes
 after the last of them, and its open tag says how many it covers, counting up
@@ -314,7 +335,9 @@ eliding the middle if long: `<review on="Number(match[1])">`.
 
 Viewed state is stored per file in `~/.local/share/skepsis/` using the file's
 content hash (the git object ID from the diff header). If the file changes, the
-hash no longer matches and it automatically shows as unviewed again.
+hash no longer matches and it automatically shows as unviewed again. A patch
+with no object IDs, such as `diff -u` output, keys each file on a hash of its
+part of the patch instead.
 
 In `--tui` mode, `v` toggles a file's viewed mark (shared with the web UI), and
 `V` toggles a single hunk. Marking every hunk in a file marks the file itself.

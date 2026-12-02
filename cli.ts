@@ -16,7 +16,7 @@ import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typin
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
 import { urlOpenCommand } from './core/openCommand.ts'
 import { DEFAULT_TAB_SIZE, LOOPBACK } from './shared/types.ts'
-import type { DiffArgs, PatchSource } from './shared/types.ts'
+import type { DiffSource, PatchSource } from './shared/types.ts'
 
 function parsePort(value: string): number {
   const port = /^\d+$/.test(value) ? Number(value) : NaN
@@ -53,6 +53,7 @@ const program = new Command()
     'Show how the change in --to differs from the change in --from (jj only)',
   )
   .option('--git', 'force git mode (skip jj detection)')
+  .option('--patch <file>', 'show this patch instead of running jj or git (- for stdin)')
   .option(
     '--tui',
     'review in the terminal instead of the browser, as a pager with the patch on stdin or running the diff itself',
@@ -88,6 +89,9 @@ const program = new Command()
     '\nWith --tui and stdin not a terminal, as when jj or git runs it as its pager\n' +
       '(`jj diff --git | skepsis --tui`), skepsis shows the patch on stdin. With a\n' +
       'range flag, --git, or paths, or with stdin a terminal, it runs the diff itself.\n' +
+      '\n--patch takes a unified diff, from `git diff`, `jj diff --git`, or `diff -u`.\n' +
+      'skepsis reads a file again when it checks for changes. It reads stdin once.\n' +
+      'Inline comments and line expansion are off for a patch.\n' +
       '\nOnce the server is listening, it prints one line to stdout,\n' +
       '`skepsis on <url> (<diff command>)`, for scripts that start it in the\n' +
       'background with --no-open. The URL ends in a per-run #token= the page\n' +
@@ -115,7 +119,22 @@ const send = opts.send || null
 const cwd = process.cwd()
 const files = program.processedArgs[0]
 
-function resolveDiffSource(): DiffArgs {
+function resolveDiffSource(): DiffSource {
+  if (opts.patch !== undefined) {
+    const given = [
+      opts.revisions && '-r',
+      opts.from && '-f',
+      opts.to && '-t',
+      opts.interdiff && '--interdiff',
+      opts.git && '--git',
+      files.length > 0 && 'paths',
+    ].filter(Boolean)
+    if (given.length) fail(`--patch can't be combined with ${given.join(', ')}`)
+    // The TUI has the terminal in raw mode, where no key ends the input.
+    if (opts.patch === '-' && isatty(0))
+      fail('--patch - reads the patch on stdin, which is a terminal. Pipe a patch in.')
+    return patchSource(opts.patch)
+  }
   try {
     return buildDiffSource({
       cwd,
@@ -131,15 +150,19 @@ function resolveDiffSource(): DiffArgs {
   }
 }
 
-/** The patch on stdin, read once when it's first needed */
-function stdinPatch(): PatchSource {
+const readText = promisify(readFile)
+
+/** The patch in `file`, read again each time, or on stdin for `-`, read once
+ *  when it's first needed */
+function patchSource(file: string): PatchSource {
+  if (file !== '-') return { vcs: null, label: file, read: () => readText(file, 'utf8') }
   let text: Promise<string> | undefined
   // Read asynchronously so the TUI handles ctrl-c on /dev/tty while waiting.
   return {
     vcs: null,
     label: 'stdin',
     once: true,
-    read: () => (text ??= promisify(readFile)(0, 'utf8')),
+    read: () => (text ??= readText(0, 'utf8')),
   }
 }
 
@@ -161,11 +184,17 @@ async function startTui() {
   }
   // As a pager, read the patch on stdin unless flags or paths choose the diff.
   const choosesDiff =
-    opts.revisions || opts.from || opts.to || opts.interdiff || opts.git || files.length
+    opts.patch !== undefined ||
+    opts.revisions ||
+    opts.from ||
+    opts.to ||
+    opts.interdiff ||
+    opts.git ||
+    files.length
   // Use isatty(0) instead of touching process.stdin, which makes a pipe
   // non-blocking and breaks the pager's synchronous read.
   const pager = !isatty(0) && !choosesDiff
-  const diffSource = pager ? stdinPatch() : resolveDiffSource()
+  const diffSource = pager ? patchSource('-') : resolveDiffSource()
   // Loaded dynamically, as the server is below, so that a browser run never
   // loads the TUI.
   const { runTui } = await import('./tui/main.ts')

@@ -18,20 +18,23 @@ const CLI = join(import.meta.dirname, 'cli.ts')
 
 /** Spawn `node script ...args` in `dir`, wait until its stdout so far matches
  *  `ready`, and resolve with the match's first capture group and a getter for
- *  all of stdout. `env` replaces the environment when given. */
+ *  all of stdout. `env` replaces the environment when given. `input` is
+ *  written to stdin, which is otherwise /dev/null. */
 export function startNode(
   script: string,
   args: string[],
   dir: string,
   ready: RegExp,
   env?: NodeJS.ProcessEnv,
+  input?: string,
 ): Promise<{ proc: ChildProcess; match: string; output: () => string }> {
   return new Promise((resolve, reject) => {
     const proc = spawn('node', [script, ...args], {
       cwd: dir,
       env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     })
+    proc.stdin?.end(input)
     let out = ''
     proc.stdout!.on('data', (chunk: Buffer) => {
       out += chunk.toString()
@@ -46,15 +49,24 @@ export function startNode(
 }
 
 /** Spawn the CLI in `dir` with --no-open and resolve with the URL it prints
- *  on startup. `env` replaces the environment when given. */
+ *  on startup. `env` replaces the environment when given. `input` goes to
+ *  stdin. */
 export async function startCli(
   dir: string,
   args: string[],
   env?: NodeJS.ProcessEnv,
+  input?: string,
 ): Promise<{ proc: ChildProcess; url: string }> {
   // No --port means an ephemeral one, so parallel tests can't collide.
   const ready = /skepsis on (http:\/\/[^\s]+)/
-  const { proc, match } = await startNode(CLI, ['--no-open', ...args], dir, ready, env)
+  const { proc, match } = await startNode(
+    CLI,
+    ['--no-open', ...args],
+    dir,
+    ready,
+    env,
+    input,
+  )
   return { proc, url: match }
 }
 

@@ -10,6 +10,8 @@ print what it wrote as JSON: {"output": <base64>, "exit": <wait status or null>,
 
     run_pty.py ROWS COLS PATCH STEPS_JSON -- COMMAND...
 
+With PATCH empty, stdin is the terminal.
+
 Steps: ["write", text], ["sleep", seconds], ["signal", "TERM"], ["resize", rows, cols],
 ["answer", background] (reply from now on to the queries a kitty-like terminal answers, from the
 start as the first step, and with a background such as "rgb:ffff/ffff/ffff", to OSC 11 too),
@@ -34,16 +36,17 @@ def main():
     pid, fd = pty.fork()
     if pid == 0:
         fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, cols * 8, rows * 16))
-        r, w = os.pipe()
-        if os.fork() == 0:
+        if patch:
+            r, w = os.pipe()
+            if os.fork() == 0:
+                os.close(r)
+                data = open(patch, "rb").read()
+                while data:
+                    data = data[os.write(w, data):]
+                os._exit(0)
+            os.close(w)
+            os.dup2(r, 0)
             os.close(r)
-            data = open(patch, "rb").read()
-            while data:
-                data = data[os.write(w, data):]
-            os._exit(0)
-        os.close(w)
-        os.dup2(r, 0)
-        os.close(r)
         os.execvp(argv[0], argv)
     out = bytearray()
     answer = False
