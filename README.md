@@ -367,6 +367,17 @@ const res = await app.fetch(new Request(url, request))
 const page = `http://localhost:${port}${prefix}/#token=${app.token}`
 ```
 
+To show a patch in place of a diff skepsis runs, pass `patch`:
+
+```ts
+const app = await createApp({
+  cwd, // absolute path of the directory the patch's paths are relative to
+  patch: () => readFile(patchPath, 'utf8'), // or the patch as a string
+  label: 'body.md: GitHub → local', // shown where the diff command would be
+  send,
+})
+```
+
 <details>
 <summary>Options, routing, and security</summary>
 
@@ -377,6 +388,21 @@ detected when left out. `cwd` has to be the root of the jj workspace or git
 worktree, not a directory below it. `createApp` rejects if `cwd` isn't a root,
 on a combination of options the CLI refuses, or if a first run of the diff
 command fails.
+
+`patch` takes the place of those options. `createApp` rejects it alongside any
+of them. It's a unified diff, as the CLI's `--patch` takes, or a function
+that returns one. skepsis calls the function again each time the page checks
+for changes, so a patch that changes gets the same Refresh prompt as a working
+copy. The page doesn't check a string for changes.
+`label` is shown where the diff command would be and sent as the payload's
+`diff.command`, `patch` by default. Inline comments and line expansion are off
+for a patch.
+
+With a patch, `cwd` is the directory the patch's paths are relative to, and
+needn't be in a repository. It's sent as the payload's `root`, so whatever
+receives a comment can find the file, and viewed state is kept for it. An
+application with no such directory can pass any directory, such as its own
+working directory.
 
 The page makes every request relative to its own URL, so it works at any path
 ending in `/`. The host removes its prefix before calling `app.fetch`. On Node
