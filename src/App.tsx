@@ -27,6 +27,7 @@ import {
 } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
 import { createPortal } from 'react-dom'
+import { Popover } from '@base-ui/react/popover'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { canUseWASM, parsePatchFiles, parseDiffFromFile } from '@pierre/diffs'
 import { CodeView, WorkerPoolContextProvider } from '@pierre/diffs/react'
@@ -920,9 +921,7 @@ function Tip({
   )
 }
 
-// --- File header (rendered into each CodeView item's custom-header slot) ---
-
-// GitHub-style copy/check glyphs for the filename copy button (16x16 octicons).
+// GitHub-style copy/check glyphs for CopyButton (16x16 octicons).
 function CopyIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -948,6 +947,44 @@ function CheckIcon() {
     </svg>
   )
 }
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    // closeOnClick={false} so the tooltip stays up and flips to "Copied!".
+    <Tip text={copied ? 'Copied!' : label} closeOnClick={false}>
+      <button
+        type="button"
+        className={'copy-button' + (copied ? ' copied' : '')}
+        aria-label={label}
+        onClick={(e) => {
+          e.stopPropagation()
+          void navigator.clipboard
+            ?.writeText(text)
+            .then(() => {
+              setCopied(true)
+              clearTimeout(timer.current)
+              // Hold the check long enough that attention moves on before it
+              // cross-fades back to the clipboard.
+              timer.current = setTimeout(() => setCopied(false), 2000)
+            })
+            .catch(() => {})
+        }}
+      >
+        {/* Both glyphs stay mounted and cross-fade so the swap back to the
+            clipboard isn't an abrupt cut. */}
+        <span className="copy-icon-stack">
+          <CopyIcon />
+          <CheckIcon />
+        </span>
+      </button>
+    </Tip>
+  )
+}
+
+// --- File header (rendered into each CodeView item's custom-header slot) ---
 
 // Outward-pointing chevrons (the diffs library's own expand-all glyph) for the
 // expand-all-lines button.
@@ -1030,7 +1067,6 @@ function FileHeader({
   onToggleExpand: () => void
 }) {
   const { additions, deletions } = getFileStats(fileDiff)
-  const [copied, setCopied] = useState(false)
   return (
     <div
       className={'file-header' + (focused ? ' focused' : '')}
@@ -1060,30 +1096,7 @@ function FileHeader({
           {fileDiff.name}
         </span>
       </span>
-      {/* closeOnClick={false} so the tooltip stays up and flips to "Copied!". */}
-      <Tip text={copied ? 'Copied!' : 'Copy file name to clipboard'} closeOnClick={false}>
-        <button
-          type="button"
-          className={'copy-name-button' + (copied ? ' copied' : '')}
-          aria-label="Copy file name to clipboard"
-          onClick={(e) => {
-            e.stopPropagation()
-            void navigator.clipboard.writeText(fileDiff.name).then(() => {
-              setCopied(true)
-              // Hold the check long enough that attention moves on before it
-              // cross-fades back to the clipboard.
-              setTimeout(() => setCopied(false), 2000)
-            })
-          }}
-        >
-          {/* Both glyphs stay mounted and cross-fade so the swap back to the
-              clipboard isn't an abrupt cut. */}
-          <span className="copy-icon-stack">
-            <CopyIcon />
-            <CheckIcon />
-          </span>
-        </button>
-      </Tip>
+      <CopyButton text={fileDiff.name} label="Copy file name to clipboard" />
       {generated && <span className="generated-label">Generated</span>}
       {showExpand && (
         <Tip
@@ -1257,9 +1270,50 @@ function focusTreeSearch(): boolean {
   return true
 }
 
+// The directory skepsis runs in, to tell tabs on different checkouts apart,
+// and the diff command. The popover has both in full, since the chip
+// ellipsizes them when the bar is short.
+function DiffSource({
+  repo,
+  cwd,
+  command,
+}: {
+  repo: string
+  cwd: string
+  command: string
+}) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger className="diff-source" openOnHover delay={300}>
+        <span className="diff-dir">{repo}</span>
+        <code className="diff-command">{command}</code>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner
+          className="tooltip-positioner"
+          side="bottom"
+          align="start"
+          sideOffset={6}
+        >
+          <Popover.Popup className="tooltip-popup diff-source-popup">
+            <span>Directory</span>
+            <code>{cwd}</code>
+            <CopyButton text={cwd} label="Copy directory path" />
+            <span>Command</span>
+            <code>{command}</code>
+            <CopyButton text={command} label="Copy command" />
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
 function ProgressBar({
   treeOpen,
   onToggleTree,
+  repo,
+  cwd,
   command,
   fileHashes,
   viewed,
@@ -1270,6 +1324,8 @@ function ProgressBar({
 }: {
   treeOpen: boolean
   onToggleTree: () => void
+  repo: string
+  cwd: string
   command: string
   fileHashes: FileHashes
   viewed: ViewedMap
@@ -1307,10 +1363,7 @@ function ProgressBar({
           <SidebarIcon open={treeOpen} />
         </button>
       </Tip>
-      {/* title gives a native tooltip when the command is ellipsized */}
-      <code className="diff-command" title={command}>
-        {command}
-      </code>
+      <DiffSource repo={repo} cwd={cwd} command={command} />
       <div className="progress-track">
         <div
           className="progress-fill"
@@ -3224,6 +3277,8 @@ function DiffView() {
           <ProgressBar
             treeOpen={treeOpen}
             onToggleTree={toggleTree}
+            repo={data.repo}
+            cwd={data.cwd}
             command={data.revset}
             fileHashes={fileHashes}
             viewed={viewed}

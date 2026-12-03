@@ -6,6 +6,8 @@
  * Copyright Oxide Computer Company
  */
 
+import { realpath } from 'node:fs/promises'
+import { basename } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 
 import { expect, LONG_LINES, setPlatform, test, WORKING } from './fixtures.ts'
@@ -24,6 +26,25 @@ test('renders the diff', async ({ page }) => {
   await expect(page.locator('.file-header-name')).toHaveText(['a.ts', 'b.txt'])
   await expect(page.getByText('const four = 4')).toBeVisible()
   await expect(page.getByText('world')).toBeVisible()
+})
+
+test('the header shows the directory and copies its path', async ({ page, repo }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (t: string) => void ((window as { copied?: string }).copied = t),
+      },
+    })
+  })
+  await page.reload()
+  // The CLI's cwd is the resolved path (macOS's tmpdir is under a symlink).
+  const dir = await realpath(repo.dir)
+  const source = page.locator('.diff-source')
+  await expect(source.locator('.diff-dir')).toHaveText(basename(dir))
+  await source.hover()
+  await expect(page.locator('.diff-source-popup')).toContainText(dir)
+  await page.getByRole('button', { name: 'Copy directory path' }).click()
+  expect(await page.evaluate(() => (window as { copied?: string }).copied)).toBe(dir)
 })
 
 test('empty files and pure renames explain their contents and collapse normally', async ({

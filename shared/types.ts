@@ -116,6 +116,8 @@ export interface DiffResponse {
   revset: string
   /** The name of the directory skepsis runs in, for the page title */
   repo: string
+  /** The absolute path of that directory */
+  cwd: string
   vcs: 'jj' | 'git'
   /** Whether this is a `jj interdiff`, which has no inline comments or hunk
    *  expansion */
