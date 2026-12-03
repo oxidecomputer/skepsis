@@ -408,11 +408,8 @@ body,
   }
 }
 
-/* Copy-path button, GitHub-style, sitting just right of the filename. The name
-   shrinks-to-ellipsis without growing (see .file-header-name), so this button
-   hugs the end of the name; the stats group's margin-left:auto then pushes the
-   rest to the right edge. */
-.copy-name-button {
+/* Copy button, GitHub-style (see CopyButton in App.tsx) */
+.copy-button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -423,24 +420,30 @@ body,
   color: var(--fg-muted);
   cursor: pointer;
   flex-shrink: 0;
-  /* Pull slightly closer to the filename than the header's 12px flex gap. */
-  margin-left: -2px;
   transition:
     color 0.12s ease,
     background 0.12s ease,
     transform 0.12s ease;
 }
 
-.copy-name-button:hover {
+/* Just right of the filename. The name shrinks-to-ellipsis without growing
+   (see .file-header-name), so this button hugs the end of the name; the stats
+   group's margin-left:auto then pushes the rest to the right edge. Pulled
+   slightly closer to the filename than the header's 12px flex gap. */
+.file-header .copy-button {
+  margin-left: -2px;
+}
+
+.copy-button:hover {
   color: var(--fg-bright);
   background: var(--bg-control-hover);
 }
 
-.copy-name-button:active {
+.copy-button:active {
   transform: scale(0.85);
 }
 
-.copy-name-button.copied {
+.copy-button.copied {
   color: var(--green-text);
 }
 
@@ -468,12 +471,12 @@ body,
 /* Copied: check fades/pops in, clipboard fades out. The asymmetric timing —
    check eases in a touch faster than the clipboard returns — keeps the swap
    back from feeling like a hard cut. */
-.copy-name-button.copied .copy-icon-stack > svg:nth-child(1) {
+.copy-button.copied .copy-icon-stack > svg:nth-child(1) {
   opacity: 0;
   transform: scale(0.6);
 }
 
-.copy-name-button.copied .copy-icon-stack > svg:nth-child(2) {
+.copy-button.copied .copy-icon-stack > svg:nth-child(2) {
   opacity: 1;
   transform: scale(1);
 }
@@ -630,21 +633,74 @@ body,
   color: var(--fg-muted);
 }
 
-/* The diff command behind the current view, so the range being reviewed is
-   visible without checking the terminal. Truncates first when the row runs
-   out of room; hover shows the full command. */
-.diff-command {
-  padding: 3px 6px;
+/* The directory and the diff command, so what is being reviewed is visible
+   without checking the terminal. The first thing to shrink when the row runs
+   out of room. A button because it opens a popover with both in full. */
+.diff-source {
+  display: flex;
+  min-width: 0;
+  padding: 0;
   background: var(--bg-muted);
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  color: var(--fg);
-  font-family: var(--font-mono);
+  font: inherit;
   font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.diff-source:hover,
+.diff-source[data-popup-open] {
+  border-color: var(--border-muted);
+}
+
+.diff-dir,
+.diff-command {
+  padding: 3px 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
+}
+
+/* Brighter than the command, to tell checkouts apart across tabs. Only the
+   command shrinks. */
+.diff-dir {
+  flex-shrink: 0;
+  color: var(--fg-bright);
+  font-weight: 500;
+}
+
+.diff-command {
+  border-left: 1px solid var(--border-strong);
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+}
+
+/* On top of .tooltip-popup */
+.diff-source-popup {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  box-sizing: border-box;
+  /* Base UI sets --available-width to the room between the viewport edges */
+  max-width: min(480px, var(--available-width));
+  padding: 6px 6px 6px 12px;
+  white-space: normal;
+  outline: none;
+}
+
+.diff-source-popup > span {
+  color: var(--fg-muted);
+}
+
+.diff-source-popup code {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  /* Space between the rows when a value wraps. One line with this padding
+     is still shorter than the copy button, so rows that fit stay tight. */
+  padding: 4px 0;
 }
 
 .progress-count {
@@ -1299,12 +1355,18 @@ body,
     background: rgba(0, 0, 0, 0.5);
   }
 
-  /* Header bar: the count and Clear stay, the track and the word "files"
-     go, and the diff command takes whatever room is left. */
+  /* Header bar: the count and Clear stay. The track, the word "files", and
+     the diff command go, and the directory takes whatever room is left. The
+     command is still in the popover. */
   .progress-bar {
     gap: 8px;
   }
 
+  .diff-dir {
+    flex-shrink: 1;
+  }
+
+  .diff-command,
   .progress-track,
   .progress-files {
     display: none;
@@ -1321,7 +1383,7 @@ body,
     padding: 5px 10px;
   }
 
-  .copy-name-button {
+  .file-header .copy-button {
     display: none;
   }
 

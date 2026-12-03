@@ -132,6 +132,7 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
       patch,
       revset: displayCommand(diffSource),
       repo: basename(cwd),
+      cwd,
       vcs: diffSource.vcs,
       interdiff: !!diffSource.interdiff,
       commentsEnabled,
