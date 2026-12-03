@@ -663,9 +663,11 @@ body,
 }
 
 /* Brighter than the command, to tell checkouts apart across tabs. Only the
-   command shrinks. */
+   command shrinks unless the directory itself overflows the chip. */
 .diff-dir {
   flex-shrink: 0;
+  box-sizing: border-box;
+  max-width: 100%;
   color: var(--fg-bright);
   font-weight: 500;
 }
@@ -688,6 +690,12 @@ body,
   padding: 6px 6px 6px 12px;
   white-space: normal;
   outline: none;
+}
+
+/* The popup already sits on --bg-control-hover, so .copy-button:hover's fill
+   would disappear into it; use a translucent step like .tooltip-popup kbd. */
+.diff-source-popup .copy-button:hover {
+  background: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%));
 }
 
 .diff-source-popup > span {

@@ -950,6 +950,8 @@ function CheckIcon() {
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
   return (
     // closeOnClick={false} so the tooltip stays up and flips to "Copied!".
     <Tip text={copied ? 'Copied!' : label} closeOnClick={false}>
@@ -959,12 +961,16 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         aria-label={label}
         onClick={(e) => {
           e.stopPropagation()
-          void navigator.clipboard.writeText(text).then(() => {
-            setCopied(true)
-            // Hold the check long enough that attention moves on before it
-            // cross-fades back to the clipboard.
-            setTimeout(() => setCopied(false), 2000)
-          })
+          void navigator.clipboard
+            ?.writeText(text)
+            .then(() => {
+              setCopied(true)
+              clearTimeout(timer.current)
+              // Hold the check long enough that attention moves on before it
+              // cross-fades back to the clipboard.
+              timer.current = setTimeout(() => setCopied(false), 2000)
+            })
+            .catch(() => {})
         }}
       >
         {/* Both glyphs stay mounted and cross-fade so the swap back to the
