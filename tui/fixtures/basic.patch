@@ -1,0 +1,30 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,4 +1,4 @@
+ fn one() {
+-    1
++    2
+ }
+@@ -10,3 +10,4 @@ fn ten() {
+ fn eleven() {}
++fn twelve() {}
+ fn thirteen() {}
+diff --git a/README.md b/README.md
+index 3333333..4444444 100644
+--- a/README.md
++++ b/README.md
+@@ -1,2 +1,2 @@
+ # Title
+-Old text.
++New text.
+diff --git a/notes.txt b/notes.txt
+new file mode 100644
+index 0000000..5555555
+--- /dev/null
++++ b/notes.txt
+@@ -0,0 +1,3 @@
++first
++second
++third

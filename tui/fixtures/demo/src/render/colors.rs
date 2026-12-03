@@ -1,0 +1,2 @@
+pub const ADD_BG: (u8, u8, u8) = (0x12, 0x26, 0x1e);
+pub const DEL_BG: (u8, u8, u8) = (0x2d, 0x15, 0x17);

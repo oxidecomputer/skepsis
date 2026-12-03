@@ -1,0 +1,8 @@
+diff --git a/nospace/file2 b/nospace/file2-renamed
+similarity index 100%
+rename from nospace/file2
+rename to nospace/file2-renamed
+diff --git a/with space/file1 b/with space/file1-renamed
+similarity index 100%
+rename from with space/file1
+rename to with space/file1-renamed

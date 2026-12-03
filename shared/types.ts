@@ -6,87 +6,10 @@
  * Copyright Oxide Computer Company
  */
 
-import { z } from 'zod'
+// This file has no run-time imports, so importing a type or constant from it
+// loads nothing else. The zod request schemas are in schemas.ts.
+
 import type { FileCommentSyntax } from './reviewComments.ts'
-
-// --- Request schemas (validated by server) ---
-
-export const viewedRequestSchema = z.object({
-  file: z.string(),
-  hash: z.string(),
-})
-
-export const viewedDeleteSchema = z.object({
-  file: z.string(),
-  hash: z.string(),
-})
-
-export const viewedDeleteAllSchema = z.object({
-  files: z.array(viewedDeleteSchema),
-})
-
-export const commentRequestSchema = z.object({
-  file: z.string(),
-  afterLine: z.number(),
-  /** What the page shows at afterLine, so a file that changed since the diff
-   *  loaded can't take the comment on the wrong line. */
-  lineText: z.string(),
-  text: z.string(),
-  /** How many lines the comment covers, ending at afterLine. */
-  lineCount: z.number().int().min(1).optional(),
-  /** The selected text, for a comment on part of those lines. */
-  quote: z.string().optional(),
-})
-
-/** A comment for the --send command. Only `text` is required by the
- *  contract; the page always anchors it to lines. */
-export const sendRequestSchema = z.object({
-  file: z.string().nullable(),
-  side: z.enum(['additions', 'deletions']).nullable(),
-  lines: z.tuple([z.number().int().positive(), z.number().int().positive()]).nullable(),
-  /** For a comment on selected text rather than whole lines: where the text
-   *  starts in the first line and ends (exclusive) in the last, 0-based, in
-   *  UTF-16 code units. */
-  columns: z
-    .tuple([z.number().int().nonnegative(), z.number().int().nonnegative()])
-    .nullable(),
-  /** An excerpt around the lines commented on, as runs of consecutive lines
-   *  with each run's first and last line. Lines the diff hides split it. */
-  code: z
-    .array(
-      z.object({
-        lines: z.tuple([z.number().int().positive(), z.number().int().positive()]),
-        text: z.string(),
-      }),
-    )
-    .min(1)
-    .nullable(),
-  /** The blob ID of `side`'s version of the file as the page shows it, the
-   *  version `lines` and `code` come from */
-  blob: z
-    .string()
-    .regex(/^[0-9a-f]+$/)
-    .nullable(),
-  text: z.string().min(1),
-})
-
-export const commentDeleteSchema = z.object({
-  file: z.string(),
-  line: z.number(),
-})
-
-export const fileContentsQuerySchema = z.object({
-  path: z.string(),
-  // Present for renamed files: the path to fetch the old-side content from.
-  oldPath: z.string().optional(),
-})
-
-// --- Request types (inferred from schemas) ---
-
-export type ViewedRequest = z.infer<typeof viewedRequestSchema>
-export type CommentRequest = z.infer<typeof commentRequestSchema>
-export type CommentDeleteRequest = z.infer<typeof commentDeleteSchema>
-export type SendRequest = z.infer<typeof sendRequestSchema>
 
 /** The header every API request carries the per-run token in. The page gets
  *  the token from the `#token=` fragment of the URL skepsis prints and opens. */
@@ -94,17 +17,20 @@ export const TOKEN_HEADER = 'X-Skepsis-Token'
 
 // --- UI types ---
 
-/** Color scheme. 'system' follows the OS preference; 'light' and 'dark' force
- *  it (e.g. light diffs on a dark desktop). One list drives the API schema,
- *  the toggle, and the client's data-theme validation. */
+/** Color scheme. 'system' follows the OS preference in the page and the
+ *  terminal's background in the TUI; 'light' and 'dark' force it (e.g. light
+ *  diffs on a dark desktop). One list drives the API schema, the toggle, and
+ *  the client's data-theme validation. */
 export const THEME_MODES = ['light', 'dark', 'system'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
-
-export const themeRequestSchema = z.object({ theme: z.enum(THEME_MODES) })
 
 export interface ThemeResponse {
   theme: ThemeMode
 }
+
+/** Loopback host names. --send requires --host to be one of them, and /api/send
+ *  rejects requests with any other Host header. */
+export const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /** Tab width in columns, and also the default in @pierre/diffs */
 export const DEFAULT_TAB_SIZE = 2
@@ -136,6 +62,50 @@ export type DiffArgs = ({ vcs: 'jj'; args: string[] } | { vcs: 'git'; args: stri
   displayArgs?: string[]
 }
 
+// --- Comments for --send ---
+
+/** Consecutive lines of one side of a file, from line `lines[0]` to `lines[1]` */
+export interface CodeRun {
+  lines: [number, number]
+  text: string
+}
+
+/** Contiguous run of removed and added lines, with each side's [first, last]
+ *  line numbers (null when empty, such as a pure addition) and a unified
+ *  diff. */
+export interface LineChange {
+  deletions: [number, number] | null
+  additions: [number, number] | null
+  diff: string
+}
+
+/** Comment input produced by the web UI or the TUI for --send. core/send.ts
+ *  adds the diff metadata when building the full payload. */
+export interface SendInput {
+  file: string | null
+  side: 'additions' | 'deletions' | null
+  /** 1-based and inclusive, in `side`'s numbering */
+  lines: [number, number] | null
+  /** Set when the comment is on selected text rather than whole lines: where
+   *  the text starts in line `lines[0]` and ends (exclusive) in `lines[1]`,
+   *  0-based, in UTF-16 code units */
+  columns: [number, number] | null
+  /** An excerpt of `side`: the lines commented on and a little around them,
+   *  as runs of consecutive lines. More than one where the diff hid lines in
+   *  between. */
+  code: CodeRun[] | null
+  /** Changes overlapping the commented lines on `side`. Each diff holds the
+   *  full change, or up to 12 lines per side starting two lines before the
+   *  first commented line (with `…` for omitted lines). Null for context-only
+   *  selections. */
+  changes: LineChange[] | null
+  /** The blob ID of `side`'s version of the file as the page showed it, the
+   *  version `lines` number. Null where the diff has none, such as an added
+   *  file's old side or a pure rename. */
+  blob: string | null
+  text: string
+}
+
 // --- Response types (checked via satisfies on the server) ---
 
 export type ViewedMap = Record<string, string>
@@ -146,8 +116,6 @@ export interface DiffResponse {
   revset: string
   /** The name of the directory skepsis runs in, for the page title */
   repo: string
-  /** The full path of that directory, with `~` for the home directory */
-  cwd: string
   vcs: 'jj' | 'git'
   /** Whether this is a `jj interdiff`, which has no inline comments or hunk
    *  expansion */
@@ -172,7 +140,7 @@ export interface DiffResponse {
    *  Sections mean it depends on the line. Always empty when comments are
    *  disabled. */
   commentSyntaxes: Record<string, FileCommentSyntax>
-  /** Files the page starts collapsed (see server/generated.ts) */
+  /** Files the page starts collapsed (see core/generated.ts) */
   generated: string[]
   error?: string
 }

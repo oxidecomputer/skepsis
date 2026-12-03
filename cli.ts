@@ -10,11 +10,11 @@
 import { spawn } from 'child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isatty } from 'node:tty'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
-import { startServer } from './server/main.ts'
-import { LOOPBACK } from './server/gate.ts'
-import { buildDiffSource, detectVcs } from './server/diffSource.ts'
-import { DEFAULT_TAB_SIZE } from './shared/types.ts'
+import { buildDiffSource, detectVcs } from './core/diffSource.ts'
+import { urlOpenCommand } from './core/openCommand.ts'
+import { DEFAULT_TAB_SIZE, LOOPBACK } from './shared/types.ts'
 import type { DiffArgs } from './shared/types.ts'
 
 function parsePort(value: string): number {
@@ -52,6 +52,10 @@ const program = new Command()
     'Show how the change in --to differs from the change in --from (jj only)',
   )
   .option('--git', 'force git mode (skip jj detection)')
+  .option(
+    '--tui',
+    'review in the terminal instead of the browser, as a pager with the patch on stdin or running the diff itself',
+  )
   .option('--dev', 'run with Vite dev server for development')
   .option('--host <address>', 'address to bind the HTTP server to', 'localhost')
   .option('-p, --port <number>', 'port for the browser UI (default: a free one)', parsePort)
@@ -59,12 +63,12 @@ const program = new Command()
   .addOption(
     new Option(
       '--open-cmd <command>',
-      'shell command that opens the page, given the URL as its last argument',
+      'shell command that opens the page (URL passed as $1, or appended if $1 is omitted)',
     )
       .env('SKEPSIS_OPEN')
       .default('', 'the system opener'),
   )
-  .option('--no-poll', "don't check for changes to the diff while the page is open")
+  .option('--no-poll', "don't check for changes to the diff while it's shown")
   .addOption(
     new Option('--tab-size <columns>', 'tab width in columns')
       .env('SKEPSIS_TAB_SIZE')
@@ -80,7 +84,10 @@ const program = new Command()
   .argument('[files...]', 'Limit diff to these paths (passed through to jj/git)')
   .addHelpText(
     'after',
-    '\nOnce the server is listening, it prints one line to stdout,\n' +
+    '\nWith --tui and stdin not a terminal, as when jj or git runs it as its pager\n' +
+      '(`jj diff --git | skepsis --tui`), skepsis shows the patch on stdin. With a\n' +
+      'range flag, --git, or paths, or with stdin a terminal, it runs the diff itself.\n' +
+      '\nOnce the server is listening, it prints one line to stdout,\n' +
       '`skepsis on <url> (<diff command>)`, for scripts that start it in the\n' +
       'background with --no-open. The URL ends in a per-run #token= the page\n' +
       'needs, so open it whole.\n\n' +
@@ -104,28 +111,57 @@ const hostname = opts.host
 // off.
 const openCmd = opts.openCmd || null
 const send = opts.send || null
-if (send && !LOOPBACK.has(hostname === '::1' ? '[::1]' : hostname)) {
-  fail(
-    `--send runs a command on request from the page, so it needs a loopback\n` +
-      `--host (localhost, 127.0.0.1 or ::1), not ${hostname}.`,
-  )
+const cwd = process.cwd()
+const files = program.processedArgs[0]
+
+function resolveDiffSource(): DiffArgs {
+  try {
+    return buildDiffSource({
+      cwd,
+      vcs: opts.git ? 'git' : detectVcs(cwd),
+      revisions: opts.revisions,
+      from: opts.from,
+      to: opts.to,
+      interdiff: opts.interdiff,
+      files,
+    })
+  } catch (err) {
+    fail((err as Error).message)
+  }
 }
 
-const cwd = process.cwd()
-
-let diffSource: DiffArgs
-try {
-  diffSource = buildDiffSource({
+/** Starts the TUI. Browser flags are refused when given on the command line
+ *  (their environment variables are ignored). */
+async function startTui() {
+  const browserFlags = {
+    dev: '--dev',
+    host: '--host',
+    port: '--port',
+    open: '--no-open',
+    openCmd: '--open-cmd',
+  }
+  const given = Object.entries(browserFlags).filter(
+    ([key]) => program.getOptionValueSource(key as keyof typeof opts) === 'cli',
+  )
+  if (given.length) {
+    fail(`--tui can't be combined with ${given.map(([, flag]) => flag).join(', ')}`)
+  }
+  // As a pager, read the patch on stdin unless flags or paths choose the diff.
+  const choosesDiff =
+    opts.revisions || opts.from || opts.to || opts.interdiff || opts.git || files.length
+  // Use isatty(0) instead of touching process.stdin, which makes a pipe
+  // non-blocking and breaks the pager's synchronous read.
+  const diffSource = !isatty(0) && !choosesDiff ? null : resolveDiffSource()
+  // Loaded dynamically, as the server is below, so that a browser run never
+  // loads the TUI.
+  const { runTui } = await import('./tui/main.ts')
+  await runTui({
+    diffSource,
     cwd,
-    vcs: opts.git ? 'git' : detectVcs(cwd),
-    revisions: opts.revisions,
-    from: opts.from,
-    to: opts.to,
-    interdiff: opts.interdiff,
-    files: program.processedArgs[0],
-  })
-} catch (err) {
-  fail((err as Error).message)
+    send,
+    tabSize: opts.tabSize,
+    poll: opts.poll,
+  }).catch((err: Error) => fail(err.message))
 }
 
 const children: ReturnType<typeof spawn>[] = []
@@ -157,71 +193,74 @@ function requireCheckoutRoot(): string {
   return checkoutRoot
 }
 
-process.on('SIGINT', () => cleanup())
-process.on('SIGTERM', () => cleanup())
+async function startBrowser() {
+  if (send && !LOOPBACK.has(hostname === '::1' ? '[::1]' : hostname)) {
+    fail(
+      `--send runs a command on request from the page, so it needs a loopback\n` +
+        `--host (localhost, 127.0.0.1 or ::1), not ${hostname}.`,
+    )
+  }
+  const diffSource = resolveDiffSource()
 
-const checkoutRoot = opts.dev ? requireCheckoutRoot() : undefined
-// In development Vite owns the browser-facing port and proxies API requests
-// to this server, so leave the API on an ephemeral port. In the packaged app
-// the API server also serves the UI and can bind the requested port directly.
-const { port: apiPort, token } = await startServer({
-  diffSource,
-  cwd,
-  hostname,
-  port: opts.dev ? undefined : opts.port,
-  poll: opts.poll,
-  send,
-  tabSize: opts.tabSize,
-}).catch((err: Error) => {
-  console.error(err.message)
-  return cleanup(1)
-})
+  process.on('SIGINT', () => cleanup())
+  process.on('SIGTERM', () => cleanup())
 
-function urlOpenCommand(url: string): { cmd: string; args: string[] } {
-  // "$1" rather than splicing the URL into the command, so the shell never
-  // parses it.
-  if (openCmd) return { cmd: 'sh', args: ['-c', `${openCmd} "$1"`, 'sh', url] }
-  switch (process.platform) {
-    case 'darwin':
-      return { cmd: 'open', args: [url] }
-    case 'win32':
-      return { cmd: 'cmd', args: ['/c', 'start', '', url] }
-    default:
-      return { cmd: 'xdg-open', args: [url] }
+  const checkoutRoot = opts.dev ? requireCheckoutRoot() : undefined
+  // Loaded dynamically so that a run that exits early (--help, a bad flag, or
+  // an invalid diff source) never loads Hono and the server.
+  const { startServer } = await import('./server/main.ts')
+  // In development Vite owns the browser-facing port and proxies API requests
+  // to this server, so leave the API on an ephemeral port. In the packaged app
+  // the API server also serves the UI and can bind the requested port directly.
+  const { port: apiPort, token } = await startServer({
+    diffSource,
+    cwd,
+    hostname,
+    port: opts.dev ? undefined : opts.port,
+    poll: opts.poll,
+    send,
+    tabSize: opts.tabSize,
+  }).catch((err: Error) => {
+    console.error(err.message)
+    return cleanup(1)
+  })
+
+  // Only auto-open a browser when bound to localhost. With any other host,
+  // the user is likely on a remote dev box and the browser lives elsewhere
+  // — opening locally would just spawn an unwanted browser.
+  const shouldAutoOpen = opts.open && hostname === 'localhost'
+
+  if (opts.dev) {
+    const viteArgs = ['vite', '--host', hostname]
+    if (opts.port) viteArgs.push('--port', String(opts.port), '--strictPort')
+    // Vite resolves a string --open against its own URL, fragment included.
+    if (shouldAutoOpen) viteArgs.push('--open', `/#token=${token}`)
+    const vite = spawn('npx', viteArgs, {
+      cwd: checkoutRoot,
+      stdio: 'inherit',
+      env: { ...process.env, API_HOST: hostname, API_PORT: String(apiPort) },
+    })
+    children.push(vite)
+  } else if (shouldAutoOpen) {
+    const url = `http://localhost:${apiPort}/#token=${token}`
+    const { cmd, args } = urlOpenCommand(url, openCmd)
+    // A custom command's stderr shows, since a typo there is the user's to fix.
+    const opener = spawn(cmd, args, {
+      detached: true,
+      stdio: ['ignore', 'ignore', openCmd ? 'inherit' : 'ignore'],
+    })
+    // The URL is already printed on server startup, so a failed system opener
+    // (e.g. no xdg-open on illumos) needs no message — swallow the error and
+    // carry on.
+    opener.on('error', () => {})
+    if (openCmd)
+      opener.on('exit', (code) => {
+        if (code) console.error(`The open command exited with status ${code}`)
+      })
+    opener.unref()
   }
 }
 
-// Only auto-open a browser when bound to localhost. With any other host,
-// the user is likely on a remote dev box and the browser lives elsewhere
-// — opening locally would just spawn an unwanted browser.
-const shouldAutoOpen = opts.open && hostname === 'localhost'
-
-if (opts.dev) {
-  const viteArgs = ['vite', '--host', hostname]
-  if (opts.port) viteArgs.push('--port', String(opts.port), '--strictPort')
-  // Vite resolves a string --open against its own URL, fragment included.
-  if (shouldAutoOpen) viteArgs.push('--open', `/#token=${token}`)
-  const vite = spawn('npx', viteArgs, {
-    cwd: checkoutRoot,
-    stdio: 'inherit',
-    env: { ...process.env, API_HOST: hostname, API_PORT: String(apiPort) },
-  })
-  children.push(vite)
-} else if (shouldAutoOpen) {
-  const url = `http://localhost:${apiPort}/#token=${token}`
-  const { cmd, args } = urlOpenCommand(url)
-  // A custom command's stderr shows, since a typo there is the user's to fix.
-  const opener = spawn(cmd, args, {
-    detached: true,
-    stdio: ['ignore', 'ignore', openCmd ? 'inherit' : 'ignore'],
-  })
-  // The URL is already printed on server startup, so a failed system opener
-  // (e.g. no xdg-open on illumos) needs no message — swallow the error and
-  // carry on.
-  opener.on('error', () => {})
-  if (openCmd)
-    opener.on('exit', (code) => {
-      if (code) console.error(`The open command exited with status ${code}`)
-    })
-  opener.unref()
-}
+// Kept last so all top-level bindings above are initialized before either runs.
+if (opts.tui) await startTui()
+else await startBrowser()

@@ -47,13 +47,14 @@ import type {
 } from '@pierre/diffs'
 import { THEME_MODES, TOKEN_HEADER } from '../shared/types.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
+import { lineChanges, lineContext } from '../shared/lineContext.ts'
+import type { CommentRequest } from '../shared/schemas.ts'
 import type {
-  CommentRequest,
   DiffHashResponse,
   DiffResponse,
-  SendRequest,
   ErrorResponse,
   FileContentsResponse,
+  SendInput,
   ThemeMode,
   ThemeResponse,
   ViewedMap,
@@ -167,11 +168,10 @@ const token = ((): string | null => {
 })()
 
 class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
+  readonly status: number
+  constructor(message: string, status: number) {
     super(message)
+    this.status = status
   }
 }
 
@@ -212,6 +212,7 @@ const isMac = /mac/i.test(
     navigator.platform,
 )
 const SEARCH_KEYS = isMac ? '⌘K' : 'Ctrl+K'
+const FIND_KEYS = isMac ? '⌘F' : 'Ctrl+F'
 const SUBMIT_KEYS = isMac ? '⌘⏎' : 'Ctrl+Enter'
 const INLINE_KEYS = isMac ? '⌥⌘⏎' : 'Ctrl+Alt+Enter'
 
@@ -544,6 +545,12 @@ const DIFF_CSS = `
       );
     }
   }
+  /* iOS zooms the page in on focus of a text field under 16px (search panel). */
+  @media (width < 700px) {
+    [data-input-box] input {
+      font-size: 16px;
+    }
+  }
 `
 
 /* Without --send, the comment "+" only works on the additions side (comments
@@ -735,58 +742,12 @@ const insideReview = (
       line >= a.metadata.startLine,
   )
 
-const stripNewline = (line: string | undefined) => (line ?? '').replace(/\r?\n$/, '')
-
 /** The blob ID of a side of a file as the page shows it. git writes a side
  *  with no blob (an added file's old side) as all zeros, and a pure rename
  *  has no IDs at all. */
 function sideBlob(fileDiff: FileDiffMetadata, side: Side): string | null {
   const id = side === 'deletions' ? fileDiff.prevObjectId : fileDiff.newObjectId
   return id && !/^0+$/.test(id) ? id : null
-}
-
-/** The lines a sent comment covers, with a little context, and the excerpt's
- *  first and last line: for the far end to find the spot by once line numbers
- *  drift, and to tell the lines commented on from the context. A partial diff
- *  can hide lines in the middle, so the excerpt comes in runs of consecutive
- *  lines. */
-function lineContext(
-  fileDiff: FileDiffMetadata,
-  side: Side,
-  first: number,
-  last: number,
-  context = 2,
-): SendRequest['code'] {
-  const lines = side === 'additions' ? fileDiff.additionLines : fileDiff.deletionLines
-  const out: [number, string][] = []
-  // A whole-file diff holds every line in order, expanded ones included.
-  if (!fileDiff.isPartial) {
-    const start = Math.max(1, first - context)
-    const end = Math.min(lines.length, last + context)
-    for (let n = start; n <= end; n++) out.push([n, stripNewline(lines[n - 1])])
-  } else {
-    for (const h of fileDiff.hunks) {
-      const start = side === 'additions' ? h.additionStart : h.deletionStart
-      const count = side === 'additions' ? h.additionCount : h.deletionCount
-      const index = side === 'additions' ? h.additionLineIndex : h.deletionLineIndex
-      for (let i = 0; i < count; i++) {
-        const n = start + i
-        if (n >= first - context && n <= last + context)
-          out.push([n, stripNewline(lines[index + i])])
-      }
-    }
-  }
-  if (!out.length) return null
-  const runs: [number, string][][] = []
-  for (const entry of out) {
-    const run = runs.at(-1)
-    if (run && run.at(-1)![0] === entry[0] - 1) run.push(entry)
-    else runs.push([entry])
-  }
-  return runs.map((run) => ({
-    lines: [run[0]![0], run.at(-1)![0]],
-    text: run.map(([, l]) => l).join('\n'),
-  }))
 }
 
 // --- Comment form ---
@@ -961,37 +922,7 @@ function Tip({
 
 // --- File header (rendered into each CodeView item's custom-header slot) ---
 
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    // closeOnClick={false} so the tooltip stays up and flips to "Copied!".
-    <Tip text={copied ? 'Copied!' : label} closeOnClick={false}>
-      <button
-        type="button"
-        className={'copy-name-button' + (copied ? ' copied' : '')}
-        aria-label={label}
-        onClick={(e) => {
-          e.stopPropagation()
-          void navigator.clipboard.writeText(text).then(() => {
-            setCopied(true)
-            // Hold the check long enough that attention moves on before it
-            // cross-fades back to the clipboard.
-            setTimeout(() => setCopied(false), 2000)
-          })
-        }}
-      >
-        {/* Both glyphs stay mounted and cross-fade so the swap back to the
-            clipboard isn't an abrupt cut. */}
-        <span className="copy-icon-stack">
-          <CopyIcon />
-          <CheckIcon />
-        </span>
-      </button>
-    </Tip>
-  )
-}
-
-// GitHub-style copy/check glyphs for CopyButton (16x16 octicons).
+// GitHub-style copy/check glyphs for the filename copy button (16x16 octicons).
 function CopyIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -1099,6 +1030,7 @@ function FileHeader({
   onToggleExpand: () => void
 }) {
   const { additions, deletions } = getFileStats(fileDiff)
+  const [copied, setCopied] = useState(false)
   return (
     <div
       className={'file-header' + (focused ? ' focused' : '')}
@@ -1128,7 +1060,30 @@ function FileHeader({
           {fileDiff.name}
         </span>
       </span>
-      <CopyButton text={fileDiff.name} label="Copy file name to clipboard" />
+      {/* closeOnClick={false} so the tooltip stays up and flips to "Copied!". */}
+      <Tip text={copied ? 'Copied!' : 'Copy file name to clipboard'} closeOnClick={false}>
+        <button
+          type="button"
+          className={'copy-name-button' + (copied ? ' copied' : '')}
+          aria-label="Copy file name to clipboard"
+          onClick={(e) => {
+            e.stopPropagation()
+            void navigator.clipboard.writeText(fileDiff.name).then(() => {
+              setCopied(true)
+              // Hold the check long enough that attention moves on before it
+              // cross-fades back to the clipboard.
+              setTimeout(() => setCopied(false), 2000)
+            })
+          }}
+        >
+          {/* Both glyphs stay mounted and cross-fade so the swap back to the
+              clipboard isn't an abrupt cut. */}
+          <span className="copy-icon-stack">
+            <CopyIcon />
+            <CheckIcon />
+          </span>
+        </button>
+      </Tip>
       {generated && <span className="generated-label">Generated</span>}
       {showExpand && (
         <Tip
@@ -1306,7 +1261,6 @@ function ProgressBar({
   treeOpen,
   onToggleTree,
   command,
-  cwd,
   fileHashes,
   viewed,
   onUnviewAll,
@@ -1317,7 +1271,6 @@ function ProgressBar({
   treeOpen: boolean
   onToggleTree: () => void
   command: string
-  cwd: string
   fileHashes: FileHashes
   viewed: ViewedMap
   onUnviewAll: () => void
@@ -1337,95 +1290,85 @@ function ProgressBar({
 
   return (
     <div className="progress-bar">
-      <div className="bar-start">
-        <Tip
-          text={
-            <>
-              {treeLabel} <kbd>b</kbd>
-            </>
-          }
+      <Tip
+        text={
+          <>
+            {treeLabel} <kbd>b</kbd>
+          </>
+        }
+      >
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={treeLabel}
+          aria-expanded={treeOpen}
+          onClick={onToggleTree}
         >
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={treeLabel}
-            aria-expanded={treeOpen}
-            onClick={onToggleTree}
-          >
-            <SidebarIcon open={treeOpen} />
-          </button>
-        </Tip>
-        {/* title gives a native tooltip when the command is ellipsized */}
-        <code className="diff-command" title={command}>
-          {command}
-        </code>
+          <SidebarIcon open={treeOpen} />
+        </button>
+      </Tip>
+      {/* title gives a native tooltip when the command is ellipsized */}
+      <code className="diff-command" title={command}>
+        {command}
+      </code>
+      <div className="progress-track">
+        <div
+          className="progress-fill"
+          style={{ width: `${(viewedCount / total) * 100}%` }}
+        />
       </div>
-      <div className="bar-cwd">
-        <span className="cwd-path" title={cwd}>
-          <bdi>{cwd}</bdi>
-        </span>
-        <CopyButton text={cwd} label="Copy working directory" />
-      </div>
-      <div className="bar-end">
-        <div className="progress-track">
-          <div
-            className="progress-fill"
-            style={{ width: `${(viewedCount / total) * 100}%` }}
-          />
-        </div>
-        <span className="progress-count">
-          {viewedCount}/{total} <span className="progress-files">files </span>viewed
-        </span>
-        <Tip text="Mark all files unviewed">
-          <button
-            type="button"
-            className={'unview-all-button' + (viewedCount === 0 ? ' disabled' : '')}
-            aria-disabled={viewedCount === 0}
-            onClick={() => {
-              if (viewedCount > 0) onUnviewAll()
-            }}
-          >
-            Clear
-          </button>
-        </Tip>
-        {/* Two states in the UI over three in the model: the icon is the
-            appearance currently on screen and pressing it flips to the other
-            one. See toggleTheme for how that gets back to following the OS
-            without an explicit third state. */}
-        <Tip
-          text={
-            <>
-              Switch to {otherTheme} mode <kbd>t</kbd>
-            </>
-          }
+      <span className="progress-count">
+        {viewedCount}/{total} <span className="progress-files">files </span>viewed
+      </span>
+      <Tip text="Mark all files unviewed">
+        <button
+          type="button"
+          className={'unview-all-button' + (viewedCount === 0 ? ' disabled' : '')}
+          aria-disabled={viewedCount === 0}
+          onClick={() => {
+            if (viewedCount > 0) onUnviewAll()
+          }}
         >
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={`Switch to ${otherTheme} mode`}
-            onClick={onToggleTheme}
-          >
-            {resolvedTheme === 'light' ? <SunIcon /> : <MoonIcon />}
-          </button>
-        </Tip>
-        <Tip
-          text={
-            <>
-              Keyboard shortcuts <kbd>?</kbd>
-            </>
-          }
+          Clear
+        </button>
+      </Tip>
+      {/* Two states in the UI over three in the model: the icon is the
+          appearance currently on screen and pressing it flips to the other
+          one. See toggleTheme for how that gets back to following the OS
+          without an explicit third state. */}
+      <Tip
+        text={
+          <>
+            Switch to {otherTheme} mode <kbd>t</kbd>
+          </>
+        }
+      >
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={`Switch to ${otherTheme} mode`}
+          onClick={onToggleTheme}
         >
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Keyboard shortcuts"
-            aria-haspopup="dialog"
-            onClick={onShowHelp}
-          >
-            <HelpIcon />
-          </button>
-        </Tip>
-      </div>
+          {resolvedTheme === 'light' ? <SunIcon /> : <MoonIcon />}
+        </button>
+      </Tip>
+      <Tip
+        text={
+          <>
+            Keyboard shortcuts <kbd>?</kbd>
+          </>
+        }
+      >
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Keyboard shortcuts"
+          aria-haspopup="dialog"
+          onClick={onShowHelp}
+        >
+          <HelpIcon />
+        </button>
+      </Tip>
     </div>
   )
 }
@@ -1458,6 +1401,7 @@ const SHORTCUTS: [string, string, 'send'?][] = [
   ['t', 'Toggle light / dark'],
   ['b', 'Toggle file tree'],
   [SEARCH_KEYS, 'Search files'],
+  [FIND_KEYS, 'Find in diff'],
   ['c', 'Comment on line'],
   [SUBMIT_KEYS, 'Send the comment to the --send command', 'send'],
   [INLINE_KEYS, 'Comment in the file (review marker)', 'send'],
@@ -1891,7 +1835,7 @@ function DiffView() {
   // fails; when one goes through, the box gives way to the sent comment.
   const sendMutation = useMutation({
     // `quote` is for the sent comment to show
-    mutationFn: ({ quote: _, ...body }: SendRequest & { quote: string | null }) =>
+    mutationFn: ({ quote: _, ...body }: SendInput & { quote: string | null }) =>
       apiFetch('api/send', { method: 'POST', body }),
     onSuccess: (_, { file, side, lines, quote, text }) => {
       setComposing(null)
@@ -2534,6 +2478,7 @@ function DiffView() {
                     columns,
                     quote: columns && selected ? selected.quote : null,
                     code: fileDiff && lineContext(fileDiff, side, first, line),
+                    changes: fileDiff && lineChanges(fileDiff, side, first, line),
                     blob: fileDiff && sideBlob(fileDiff, side),
                     text,
                   })
@@ -2788,6 +2733,17 @@ function DiffView() {
       // gap 12 (default 8) separates file cards; 8 read as too tight.
       // paddingBottom is the library default.
       layout: { paddingTop: 0, paddingBottom: 8, gap: 12 },
+      // We bind Cmd/Ctrl+F globally on window so it works before the diff is
+      // focused and from the file tree or a comment box.
+      searchOptions: { disableShortcuts: true },
+      // Find opens a collapsed file when jumping to a match inside it; mirror
+      // that into React state so the header chevron and later renders agree.
+      onItemCollapsedChange: (_item, nextItem) => {
+        const next = nextItem.collapsed ?? false
+        setCollapsed((prev) =>
+          (prev[nextItem.id] ?? false) === next ? prev : { ...prev, [nextItem.id]: next },
+        )
+      },
       enableGutterUtility: commentsEnabled || send,
       // Hydrates a partial diff with full file contents on the first expand
       // click, then re-renders the item itself. Setting it is also what makes
@@ -2928,6 +2884,37 @@ function DiffView() {
         }
         return
       }
+      // Cmd/Ctrl+F: find across the diff (searchOptions.disableShortcuts turns
+      // off CodeView's root-scoped listener so this one owns it everywhere).
+      if (
+        !e.defaultPrevented &&
+        (e.key === 'f' || e.key === 'F') &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !showHelp &&
+        !showCommentsInfo &&
+        codeViewRef.current
+      ) {
+        e.preventDefault()
+        codeViewRef.current.openSearch()
+        return
+      }
+      // Cmd/Ctrl+G / Cmd/Ctrl+Shift+G: step matches while search is open and
+      // focus is outside .codeview-root (inside, CodeView handles it first).
+      if (
+        !e.defaultPrevented &&
+        (e.key === 'g' || e.key === 'G') &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !showHelp &&
+        !showCommentsInfo &&
+        codeViewRef.current?.isSearchOpen()
+      ) {
+        e.preventDefault()
+        codeViewRef.current.navigateSearch(e.shiftKey ? 'previous' : 'next')
+        return
+      }
       // Events from the tree's shadow root are retargeted to its host.
       const origin = e.composedPath()[0]
       if (origin instanceof HTMLTextAreaElement || origin instanceof HTMLInputElement)
@@ -3047,12 +3034,18 @@ function DiffView() {
           if (showHelp) {
             e.preventDefault()
             setShowHelp(false)
+          } else if (showCommentsInfo) {
+            e.preventDefault()
+            setShowCommentsInfo(false)
           } else if (composing) {
             e.preventDefault()
             setComposing(null)
           } else if (isNarrow && treeOpen) {
             e.preventDefault()
             setTreeOpen(false)
+          } else if (codeViewRef.current?.isSearchOpen()) {
+            e.preventDefault()
+            codeViewRef.current.closeSearch()
           }
           break
         case 'b': {
@@ -3099,22 +3092,61 @@ function DiffView() {
       }
     }
 
-    // Escape in the tree's search box. The tree's own handler closes the
-    // search but stops propagation and leaves the (now empty) input focused,
-    // where every diff shortcut is swallowed. Catch it in the capture phase,
-    // ahead of that handler, and hand focus back to the diff.
-    function escapeFromSearch(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || e.composedPath()[0] !== treeSearchInput()) return
-      document.querySelector<HTMLElement>('.codeview-root')?.focus({ preventScroll: true })
+    // Capture-phase intercepts that must run ahead of @pierre/trees and
+    // @pierre/diffs listeners.
+    function captureKeyDown(e: KeyboardEvent) {
+      if (e.isComposing || e.keyCode === 229) return
+      const path = e.composedPath()
+      // Escape in the tree's search box: the tree's own handler closes the
+      // search but stops propagation and leaves the (now empty) input focused,
+      // where every diff shortcut is swallowed. Hand focus back to the diff.
+      if (e.key === 'Escape' && path[0] === treeSearchInput()) {
+        document
+          .querySelector<HTMLElement>('.codeview-root')
+          ?.focus({ preventScroll: true })
+        return
+      }
+      // Escape inside a comment box: CodeView's capture listener on
+      // .codeview-root would otherwise close an open find panel first and stop
+      // propagation before the comment form sees Escape.
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        composing &&
+        path.some((n) => n instanceof Element && n.matches('.comment-form'))
+      ) {
+        e.preventDefault()
+        e.stopPropagation()
+        setComposing(null)
+        return
+      }
+      // A second Cmd/Ctrl+F while focus is already in CodeView's find input
+      // hands off to native browser find. Stopping propagation (without
+      // preventDefault) keeps SearchPanelWidget's input handler from swallowing
+      // it, and closing CodeView's panel avoids stacking two find bars.
+      if (
+        !e.defaultPrevented &&
+        (e.key === 'f' || e.key === 'F') &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        path[0] instanceof HTMLInputElement &&
+        'search' in path[0].dataset &&
+        path.some((n) => n instanceof Element && n.matches('[data-search-panel]'))
+      ) {
+        e.stopPropagation()
+        codeViewRef.current?.closeSearch()
+      }
     }
-    window.addEventListener('keydown', escapeFromSearch, true)
+    window.addEventListener('keydown', captureKeyDown, true)
     window.addEventListener('keydown', handler)
     return () => {
-      window.removeEventListener('keydown', escapeFromSearch, true)
+      window.removeEventListener('keydown', captureKeyDown, true)
       window.removeEventListener('keydown', handler)
     }
   }, [
     showHelp,
+    showCommentsInfo,
     composing,
     files,
     collapsed,
@@ -3193,7 +3225,6 @@ function DiffView() {
             treeOpen={treeOpen}
             onToggleTree={toggleTree}
             command={data.revset}
-            cwd={data.cwd}
             fileHashes={fileHashes}
             viewed={viewed}
             resolvedTheme={resolvedTheme}

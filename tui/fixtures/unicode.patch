@@ -1,0 +1,14 @@
+diff --git a/unicode.txt b/unicode.txt
+index 1111111..2222222 100644
+--- a/unicode.txt
++++ b/unicode.txt
+@@ -1,6 +1,6 @@
+ ascii|
+-中文字符|
++中文字符和|
+ emoji 😀 👍🏽 👨‍👩‍👧 🇯🇵|
+-café ñ ä|
++café ñ ö|
+-	one	tab|
++	two		tabs|
+ 全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角全角|

@@ -18,11 +18,18 @@ The npm package `@oxide/skepsis` has the CLI as its bin and a library entry
 (`lib.ts`, for applications that mount the review page in their own server)
 as its export. `npm run build` removes `dist/`, builds the frontend into
 `dist/web`, then bundles the CLI and the library with tsdown into
-`dist/cli.js`, `dist/lib.js`, and `dist/lib.d.ts`. Runtime dependencies are
-bundled into both, so the published package has no production dependencies
-and `npx @oxide/skepsis` does not run a build step. `lib.d.ts` must not
-import anything: hono and zod are devDependencies, so their types can't
-appear in the library's API.
+`dist/cli.js`, `dist/lib.js`, and `dist/lib.d.ts`. The CLI build also writes
+chunks beside `cli.js`: one with the server, which `cli.js` imports only when
+it starts the server, one with `tui/main.ts`, which it imports only for
+`--tui`, the TUI's own lazy chunks (the pager, the images, and Pierre's
+highlighter), and the `core/` and `shared/types.ts` code
+they share. It also copies Pierre's lexers, one module per language, to
+`dist/lexers/`, which `tui/highlight.ts` imports from for the languages in a
+diff. Runtime dependencies are bundled into these files, so the published
+package has no production dependencies and `npx @oxide/skepsis` does not run a
+build step.
+`lib.d.ts` must not import anything: hono and zod are devDependencies, so
+their types can't appear in the library's API.
 
 Every package goes in `devDependencies`, never `dependencies` (use `npm install
 --save-dev`). tsdown bundles whatever the CLI and library import, and vite
@@ -35,15 +42,37 @@ reviews; regenerate it with `npm run build` when checking package behavior.
 ## Layout
 
 `cli.ts` at the repo root is the CLI's entry point and `lib.ts` the
-library's. `server/` is the Hono API (`app.ts` builds it, `main.ts` serves it
-for the CLI), `src/` is the frontend (`App.tsx` is all of it, plus
-`styles.css`), `shared/` holds types and constants both sides import, and
-`e2e/` is Playwright. Unit tests live beside their subject as `*.test.ts`.
+library's. `core/` has the modules that don't need HTTP: building and running
+the diff, viewed state (`marks.ts` adds the TUI's hunk marks to the page's file
+marks), the send payload and the `--send` command, file contents,
+generated-file detection, and the settings the page and the TUI share. It
+imports only Node built-ins, other `core/` modules, and `shared/types.ts`, so
+importing it loads no packages, which keeps the TUI's startup fast. An oxlint
+override enforces this. `server/` is the Hono API (`app.ts` builds it,
+`main.ts` serves it for the CLI). `cli.ts` imports `server/` only where it
+starts the server, so `--help` and argument errors don't load it.
+`core/comment.ts` and `core/commentSyntax.ts` are the one exception to
+`core/`'s zero-package rule: they load linguist-languages and Lezer for
+working-copy comment insertion.
+`src/` is the frontend (`App.tsx` is all of it, plus `styles.css`).
+`tui/` is the terminal UI for `--tui`, with its own terminal layer and no
+framework. It imports only Node built-ins, `core/`, `shared/types.ts`,
+`shared/lineContext.ts`, and the packages it bundles (Pierre Highlights,
+get-east-asian-width, and ts-pattern), which oxlint enforces. `cli.ts` imports it
+only for `--tui`. Its pty tests (`tui/pty.test.ts`) run the built CLI in a
+pseudo-terminal. `npm test` skips them. `npm run test:pty` runs them after
+`npm run build`, skipping them only where no pty opens, as in a sandbox, and
+`npm run ci` runs them.
+`shared/` holds types and constants that the rest import. `shared/types.ts`
+has no run-time imports, so importing a type or constant from it loads
+nothing else. The zod request schemas are in
+`shared/schemas.ts`. `e2e/` is Playwright. Unit tests live beside their
+subject as `*.test.ts`, with shared helpers in `testUtil.ts` at the root.
 
 ## Things that aren't obvious from the code
 
 - Review comments are inserted as real `<review>` lines into working-copy
-  files on disk (`server/comment.ts`) — that's how they show up in the diff at
+  files on disk (`core/comment.ts`) — that's how they show up in the diff at
   all. They only work when the diff ends at the working copy (`-f` without
   `-t`), and testing comment submit against a real repo writes those lines
   into that repo's files.

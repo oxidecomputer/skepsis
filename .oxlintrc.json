@@ -51,5 +51,88 @@
     "react/memo-dependencies": "off",
     "react/exhaustive-effect-dependencies": "off"
   },
-  "ignorePatterns": ["dist/", "node_modules/"]
+  "overrides": [
+    {
+      // For the TUI's startup time: core/ imports only Node built-ins, other
+      // core/ modules, and shared/types.ts, so the TUI and the CLI's early
+      // exits never load Hono, zod, or any other package. `./*` doesn't match
+      // across `/`, so core/ has no subdirectories.
+      "files": ["core/*.ts"],
+      "excludeFiles": ["core/*.test.ts", "core/comment.ts", "core/commentSyntax.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!node:*", "!node:*/*", "!./*", "!../shared/types.ts"],
+                "message": "core/ may import only node: built-ins, core/, and shared/types.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Working-copy comment insertion is shared between the server and the
+      // TUI, and needs linguist-languages and Lezer. The TUI imports it lazily
+      // when the comment box opens so it does not affect startup time.
+      "files": ["core/comment.ts", "core/commentSyntax.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "*",
+                  "!node:*",
+                  "!node:*/*",
+                  "!./*",
+                  "!../shared/reviewComments.ts",
+                  "!linguist-languages",
+                  "!@lezer/javascript"
+                ],
+                "message": "core/comment* may import only node: built-ins, core/, shared/reviewComments.ts, linguist-languages, and @lezer/javascript."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // The TUI is the CLI's other mode: it shares core/ and shared/ with the
+      // server and the page but none of their code, and only the packages it
+      // bundles. Pierre's table of languages isn't in its package exports.
+      "files": ["tui/*.ts"],
+      "excludeFiles": ["tui/*.test.ts", "tui/harness.ts", "tui/pty.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "*",
+                  "!node:*",
+                  "!./*",
+                  "!../core/*",
+                  "!../shared/types.ts",
+                  "!../shared/lineContext.ts",
+                  "!../shared/reviewComments.ts",
+                  "!@pierre/highlights/*",
+                  "!@pierre/highlights/*/*",
+                  "!../node_modules/@pierre/highlights/dist/languages.js",
+                  "!get-east-asian-width",
+                  "!ts-pattern"
+                ],
+                "message": "tui/ may import only node: built-ins, tui/, core/, shared/types.ts and lineContext.ts, and the packages it bundles."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "ignorePatterns": ["dist/", "node_modules/", "tui/fixtures/"]
 }

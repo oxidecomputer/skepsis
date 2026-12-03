@@ -15,6 +15,7 @@ header:
 
   paths-ignore:
     - 'dist'
+    - 'tui/fixtures'
     - '**/*.md'
     - 'LICENSE'
 

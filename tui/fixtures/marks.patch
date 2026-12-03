@@ -1,0 +1,30 @@
+diff --git a/f.txt b/f.txt
+index 1111111..2222222 100644
+--- a/f.txt
++++ b/f.txt
+@@ -1,1 +1,1 @@
+-old
++new
+@@ -9,1 +9,1 @@
+-old
++new
+@@ -20,2 +20,2 @@
+ ctx
+-other	tab
++new
+diff --git a/gone.rs b/gone.rs
+deleted file mode 100644
+index 3333333..0000000
+--- a/gone.rs
++++ /dev/null
+@@ -1,2 +0,0 @@
+-fn a() {}
+-fn b() {}
+diff --git a/x/ü.md b/x/ü.md
+new file mode 100644
+index 0000000..4444444
+--- /dev/null
++++ b/x/ü.md
+@@ -0,0 +1,1 @@
++# hi
+\ No newline at end of file

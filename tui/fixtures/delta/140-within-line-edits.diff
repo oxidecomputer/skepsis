@@ -1,0 +1,25 @@
+commit 3f2c1b0
+Author: Example <example@example.com>
+
+    Long change
+
+diff --git a/file.R b/file.R
+index 7d1b5e2..c0a3f18 100644
+--- a/file.R
++++ b/file.R
+@@ -1 +1 @@
+-did_emsg = FALSE;
++did_emsg = TRUE;
+
+commit 9a8b7c6
+Author: Example <example@example.com>
+
+    Short change
+
+diff --git a/file.R b/file.R
+index 7d1b5e2..4e0f9a1 100644
+--- a/file.R
++++ b/file.R
+@@ -1 +1 @@
+-did_emsg = FALSE;
++did_emsg == FALSE;

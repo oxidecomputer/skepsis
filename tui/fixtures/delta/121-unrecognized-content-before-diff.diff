@@ -1,0 +1,11 @@
+ f.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/f.txt b/f.txt
+index 814f4a4..99b356d 100644
+--- a/f.txt
++++ b/f.txt
+@@ -1,2 +1,2 @@
+ one
+-two
++2

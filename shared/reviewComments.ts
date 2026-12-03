@@ -157,3 +157,18 @@ export const REVIEW_CLOSE_PATTERN = anyReviewTagRegex(
 // as getting the bare fallback.
 export const BARE_REVIEW_OPEN_PATTERN = reviewTagRegex(BARE_COMMENT, REVIEW_OPEN_TAG)
 export const BARE_REVIEW_CLOSE_PATTERN = reviewTagRegex(BARE_COMMENT, REVIEW_CLOSE_TAG)
+
+/** Whether `line` is commented with `syntax` (for bare comments, any line qualifies). */
+export function isReviewBodyLine(line: string, syntax: CommentSyntax): boolean {
+  if (!syntax.prefix) return true
+  const trimmed = line.trim()
+  if (!trimmed.startsWith(syntax.prefix)) return false
+  if (syntax.suffix) {
+    const close = syntax.suffix.replace(/}$/, '')
+    return (
+      trimmed.endsWith(syntax.suffix) &&
+      trimmed.indexOf(close, syntax.prefix.length) === trimmed.length - syntax.suffix.length
+    )
+  }
+  return true
+}

@@ -8,7 +8,7 @@
 
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { startNode } from '../server/testUtil.ts'
+import { startNode } from '../testUtil.ts'
 import { browserTest as test, COMMITTED, expect, makeRepo, WORKING } from './fixtures.ts'
 
 const PREFIX = '/some/prefix'
