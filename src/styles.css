@@ -672,7 +672,7 @@ body,
 
 .diff-command {
   border-left: 1px solid var(--border-strong);
-  color: var(--fg-muted);
+  color: var(--fg-dim);
   font-family: var(--font-mono);
 }
 
