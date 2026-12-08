@@ -47,6 +47,8 @@ export function canPty(): boolean {
   }
 }
 
+/** Runs the CLI in a pty with the file `patch` piped to stdin, or with stdin the terminal when
+ * `patch` is empty, and plays `steps`. */
 export async function runPty(
   patch: string,
   steps: Step[],

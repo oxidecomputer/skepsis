@@ -183,6 +183,43 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     expect(r.raw).toContain("r can't run the diff again")
   })
 
+  it('with --patch, reads the file again for r and polling', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skepsis-tui-patch-'))
+    // diff -u output, with no git header
+    const patch = '--- f.txt\n+++ f.txt\n@@ -1 +1 @@\n-old\n+first\n'
+    writeFileSync(join(dir, 'change.diff'), patch)
+    writeFileSync(join(dir, 'next.diff'), patch.replace('first', 'second'))
+    spawn('sh', ['-c', 'sleep 2 && cp next.diff change.diff'], {
+      cwd: dir,
+      detached: true,
+      stdio: 'ignore',
+    }).unref()
+    const r = await runPty(
+      '/dev/null',
+      [
+        ['sleep', 1],
+        ['write', 'r'],
+        ['sleep', 2.5],
+        ['write', 'r'],
+        ['sleep', 0.5],
+        ['write', 'Q'],
+        ['wait', 3],
+      ],
+      { cwd: dir, args: ['--patch', 'change.diff'], env: { SKEPSIS_POLL_MS: '300' } },
+    )
+    expect(r.raw).toContain("The diff hasn't changed")
+    expect(r.raw).toContain('The diff changed on disk')
+    expect(r.screen.some((l) => l.includes('second'))).toBeTruthy()
+  })
+
+  it('refuses --patch - when stdin is a terminal', async () => {
+    // No patch file, so the harness leaves stdin as the pty.
+    const r = await runPty('', [['wait', 3]], { args: ['--patch', '-'] })
+    expect(r.raw).toContain('--patch - reads the patch on stdin, which is a terminal')
+    expect(r.alive).toBe(false)
+    expect(r.exit).not.toBe(0)
+  })
+
   it("as jj's pager, runs jj's diff again with r, and shows a change on disk at r", async () => {
     const repo = mkdtempSync(join(tmpdir(), 'skepsis-tui-jj-'))
     const env = { JJ_CONFIG: join(repo, '..', `${repo.split('/').at(-1)}.toml`) }

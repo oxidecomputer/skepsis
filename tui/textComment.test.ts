@@ -76,7 +76,8 @@ it('comments on selected text across a tab, wide characters, and a wrapped line'
   expect(run.sent).toMatchObject([
     { file: 'a.ts', side: 'additions', lines: [2, 3], columns, text: 'why?' },
   ])
-  const p = buildPayload(null, '/r', run.sent[0] as Parameters<typeof buildPayload>[2])
+  const stdin = { vcs: null, label: 'stdin', read: () => patch }
+  const p = buildPayload(stdin, '/r', run.sent[0] as Parameters<typeof buildPayload>[2])
   expect(p.prompt).toContain(`\tconst 中文 = '⟦start here'\n${LONG.replace('Q', 'Q⟧')}\n`)
 })
 

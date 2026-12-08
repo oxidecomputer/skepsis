@@ -103,3 +103,25 @@ it('rejects comment mutations when the diff does not end at the working copy', a
   )
   expect(del.status).toBe(403)
 })
+
+it('serves a patch with comments and expansion off, and refuses one that is not a diff', async () => {
+  const patch = '--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-p1\n+p2\n'
+  const change = { vcs: null, label: 'change.diff', read: () => patch }
+  const app = await buildApp({ cwd: tmp, diffSource: change, guard: false })
+  expect(await json(app, '/api/diff')).toMatchObject({
+    patch: `diff --git a/f.txt b/f.txt\n${patch}`,
+    revset: 'change.diff',
+    source: 'patch',
+    commentsEnabled: false,
+    expandable: false,
+  })
+  const contents = await app.fetch(
+    new Request('https://example.ts.net/api/file-contents?path=f.txt'),
+  )
+  expect(contents.status).toBe(400)
+
+  const notes = { vcs: null, label: 'notes.txt', read: () => 'just some notes\n' }
+  await expect(buildApp({ cwd: tmp, diffSource: notes, guard: false })).rejects.toThrow(
+    'Not a unified diff',
+  )
+})

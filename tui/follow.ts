@@ -6,12 +6,12 @@
  * Copyright Oxide Computer Company
  */
 
-// Re-runs the diff for manual refresh (`r`) and periodic polling while the diff ends at the working
-// copy (matching the web UI). A refresh replaces the patch in place and reloads marks; a poll only
+// Re-runs the diff or reads the patch again for manual refresh (`r`), and for periodic polling while
+// the diff ends at the working copy or is a patch file (matching the web UI). A refresh replaces the patch in place and reloads marks; a poll only
 // displays a change notice until the user presses `r`.
 import { getDiff, normalizeJjRenames, patchHash } from '../core/diff.ts'
 import { getGeneratedFiles } from '../core/generated.ts'
-import type { DiffArgs } from '../shared/types.ts'
+import type { DiffSource } from '../shared/types.ts'
 import { type App, changedFiles } from './app.ts'
 import { PatchMarks } from './marks.ts'
 import { parsePatch } from './patch.ts'
@@ -19,7 +19,7 @@ import { parseDisplayPatch } from './payload.ts'
 
 export class Follow {
   #app: App
-  #source: DiffArgs
+  #source: DiffSource
   #cwd: string
   #tabSize: number
   /** Hash of the patch shown (`#hash`) and of the last polled output (`#polled`). */
@@ -29,7 +29,7 @@ export class Follow {
   #checking?: Promise<void>
 
   /** `shown` is the text of the patch shown, from `source` or stdin. */
-  constructor(app: App, source: DiffArgs, cwd: string, tabSize: number, shown: string) {
+  constructor(app: App, source: DiffSource, cwd: string, tabSize: number, shown: string) {
     this.#app = app
     this.#source = source
     this.#cwd = cwd
@@ -74,7 +74,11 @@ export class Follow {
     }
     this.#hash = this.#polled = hash
     const [marks, generated] = await Promise.all([
-      PatchMarks.load(patch, this.#cwd, this.#source.interdiff).catch(() => undefined),
+      PatchMarks.load(
+        patch,
+        this.#cwd,
+        this.#source.vcs !== null && this.#source.interdiff,
+      ).catch(() => undefined),
       getGeneratedFiles(
         this.#cwd,
         patch.files.map((f) => f.path),

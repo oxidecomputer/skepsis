@@ -61,4 +61,10 @@ describe('displayCommand', () => {
     }
     expect(displayCommand(src)).toBe("git diff main -- src/app.ts 'my file.txt'")
   })
+
+  it("shows a patch's label as it is", () => {
+    expect(displayCommand({ vcs: null, label: 'gh pr diff 12', read: () => '' })).toBe(
+      'gh pr diff 12',
+    )
+  })
 })

@@ -6,6 +6,7 @@
  * Copyright Oxide Computer Company
  */
 
+import { spawnSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -58,9 +59,14 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-/** Start the CLI with `args` and fetch its /api/diff. */
-async function fetchDiff(args: string[], env?: NodeJS.ProcessEnv): Promise<DiffResponse> {
-  const { proc, url } = await startCli(repo, ['--no-poll', ...args], env)
+/** Start the CLI in `dir` with `args` and fetch its /api/diff. */
+async function fetchDiffIn(
+  dir: string,
+  args: string[],
+  env?: NodeJS.ProcessEnv,
+  input?: string,
+): Promise<DiffResponse> {
+  const { proc, url } = await startCli(dir, args, env, input)
   try {
     const token = new URL(url).hash.replace('#token=', '')
     const res = await fetch(new URL('/api/diff', url), {
@@ -71,6 +77,10 @@ async function fetchDiff(args: string[], env?: NodeJS.ProcessEnv): Promise<DiffR
     proc.kill()
   }
 }
+
+/** Start the CLI in the repo with `args` and fetch its /api/diff. */
+const fetchDiff = (args: string[], env?: NodeJS.ProcessEnv) =>
+  fetchDiffIn(repo, ['--no-poll', ...args], env)
 
 describe('--tab-size', () => {
   it('rejects anything but a width in columns', async () => {
@@ -111,7 +121,7 @@ describe('--interdiff', () => {
     expect(data.patch).toContain('+feature, reworded')
     expect(data.patch).toContain('+d')
     expect(data.patch).not.toContain('up.txt')
-    expect(data.interdiff).toBe(true)
+    expect(data.source).toBe('interdiff')
     expect(data.expandable).toBe(false)
   })
 
@@ -125,5 +135,60 @@ describe('--interdiff', () => {
       'f.txt',
     ])
     expect(data.commentsEnabled).toBe(false)
+  })
+})
+
+describe('--patch', () => {
+  it('reads a patch on stdin once, outside a repository, with polling off', async () => {
+    const patch = '--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-a\n+b\n'
+    const data = await fetchDiffIn(tmp, ['--patch', '-'], undefined, patch)
+    expect(data).toMatchObject({
+      revset: 'stdin',
+      source: 'patch',
+      poll: false,
+      commentsEnabled: false,
+      expandable: false,
+    })
+    expect(Object.keys(data.fileHashes)).toEqual(['f.txt'])
+  })
+
+  it('refuses range flags and paths, for the TUI too', async () => {
+    const { code, stderr } = await runCli(
+      ['--patch', 'x.diff', '-r', '@', '--git', 'f.txt'],
+      repo,
+    )
+    expect(code).toBe(1)
+    expect(stderr).toContain("--patch can't be combined with -r, --git, paths")
+    const tui = await exec('node', [CLI, '--tui', '--patch', '-', '-f', '@'], {
+      cwd: repo,
+    }).catch((error: { code: number; stderr: string }) => error)
+    expect(tui).toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("--patch can't be combined with -f"),
+    })
+  })
+
+  // Unlike a pager, which passes stdin through unchanged.
+  it('with --tui and no terminal, prints the patch from stdin with git headers', () => {
+    const tui = (patch: string, input: string) =>
+      spawnSync('node', [CLI, '--tui', '--patch', patch], {
+        cwd: tmp,
+        input,
+        encoding: 'utf8',
+      })
+    expect(tui('-', '--- f.txt\n+++ f.txt\n@@ -1 +1 @@\n-a\n+b\n').stdout).toMatch(
+      /^diff --git a\/f.txt b\/f.txt\n/,
+    )
+    expect(tui('-', ' f.txt | 2 +-\n')).toMatchObject({
+      status: 1,
+      stdout: '',
+      stderr: expect.stringContaining('Not a unified diff'),
+    })
+    // An empty file name is still a file name, so stdin isn't read.
+    expect(tui('', 'diff --git a/f.txt b/f.txt\n')).toMatchObject({
+      status: 1,
+      stdout: '',
+      stderr: expect.stringContaining('ENOENT'),
+    })
   })
 })

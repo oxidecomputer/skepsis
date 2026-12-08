@@ -152,7 +152,7 @@ describe.each(['git', 'jj'] as const)('startServer (%s integration)', (vcs) => {
 
   it('serves the diff with content-addressed file hashes', async () => {
     const diff = await getDiffResponse()
-    expect(diff.vcs).toBe(vcs)
+    expect(diff.source).toBe(vcs)
     expect(diff.commentsEnabled).toBe(true)
     expect(diff.expandable).toBe(true)
     expect(diff.patch).toContain('diff --git a/f.txt b/f.txt')

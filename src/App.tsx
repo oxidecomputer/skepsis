@@ -29,6 +29,7 @@ import type { CSSProperties, ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { Popover } from '@base-ui/react/popover'
 import { Tooltip } from '@base-ui/react/tooltip'
+import { match } from 'ts-pattern'
 import { canUseWASM, parsePatchFiles, parseDiffFromFile } from '@pierre/diffs'
 import { CodeView, WorkerPoolContextProvider } from '@pierre/diffs/react'
 import type { CodeViewHandle } from '@pierre/diffs/react'
@@ -1271,17 +1272,20 @@ function focusTreeSearch(): boolean {
 }
 
 // The directory skepsis runs in, to tell tabs on different checkouts apart,
-// and the diff command. The popover has both in full, since the chip
-// ellipsizes them when the bar is short.
+// and the diff command, or the patch's label. The popover has both in full,
+// since the chip ellipsizes them when the bar is short.
 function DiffSource({
   repo,
   cwd,
   command,
+  source,
 }: {
   repo: string
   cwd: string
   command: string
+  source: DiffResponse['source']
 }) {
+  const name = source === 'patch' ? 'Patch' : 'Command'
   return (
     <Popover.Root>
       <Popover.Trigger className="diff-source" openOnHover delay={300}>
@@ -1299,9 +1303,9 @@ function DiffSource({
             <span>Directory</span>
             <code>{cwd}</code>
             <CopyButton text={cwd} label="Copy directory path" />
-            <span>Command</span>
+            <span>{name}</span>
             <code>{command}</code>
-            <CopyButton text={command} label="Copy command" />
+            <CopyButton text={command} label={`Copy ${name.toLowerCase()}`} />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -1315,6 +1319,7 @@ function ProgressBar({
   repo,
   cwd,
   command,
+  source,
   fileHashes,
   viewed,
   onUnviewAll,
@@ -1327,6 +1332,7 @@ function ProgressBar({
   repo: string
   cwd: string
   command: string
+  source: DiffResponse['source']
   fileHashes: FileHashes
   viewed: ViewedMap
   onUnviewAll: () => void
@@ -1363,7 +1369,7 @@ function ProgressBar({
           <SidebarIcon open={treeOpen} />
         </button>
       </Tip>
-      <DiffSource repo={repo} cwd={cwd} command={command} />
+      <DiffSource repo={repo} cwd={cwd} command={command} source={source} />
       <div className="progress-track">
         <div
           className="progress-fill"
@@ -1490,82 +1496,100 @@ function HelpModal({ onClose, send }: { onClose: () => void; send: boolean }) {
 
 function CommentsModal({
   onClose,
-  vcs,
-  interdiff,
+  source,
 }: {
   onClose: () => void
-  vcs: 'jj' | 'git'
-  interdiff: boolean
+  source: DiffResponse['source']
 }) {
-  if (interdiff)
-    return (
-      <Modal onClose={onClose}>
-        <p>
-          Comments work by inserting lines into files in <code>@</code>. An interdiff can
-          include a <code>JJ-COMMIT-DESCRIPTION</code> pseudo-file with no matching file on
-          disk, so comments are off for interdiffs, even ones that end at <code>@</code>.
-        </p>
-        <p>
-          To comment on an interdiff, use Send, which pipes comments to the command given
-          with <code>--send</code>.
-        </p>
-      </Modal>
-    )
   return (
     <Modal onClose={onClose}>
-      <p>
-        Comments work by inserting lines into the code. This can only work if the{' '}
-        {vcs === 'jj' ? (
+      {match(source)
+        .with('interdiff', () => (
           <>
-            revset includes <code>@</code>
+            <p>
+              Comments work by inserting lines into files in <code>@</code>. An interdiff
+              can include a <code>JJ-COMMIT-DESCRIPTION</code> pseudo-file with no matching
+              file on disk, so comments are off for interdiffs, even ones that end at{' '}
+              <code>@</code>.
+            </p>
+            <p>
+              To comment on an interdiff, use Send, which pipes comments to the command
+              given with <code>--send</code>.
+            </p>
           </>
-        ) : (
-          'commit range includes the working copy'
-        )}
-        . Otherwise, the inserted lines will land in{' '}
-        {vcs === 'jj' ? <code>@</code> : 'the working copy'} but not in the diff being
-        viewed.
-      </p>
-      {vcs === 'jj' ? (
-        <p>
-          The easiest way to get a diff with comments enabled is to run with the{' '}
-          <code>-f</code> flag to get a diff that starts at some revision and ends at{' '}
-          <code>@</code>.
-        </p>
-      ) : (
-        <p>
-          The easiest way to get a diff with comments enabled is to run with <code>-f</code>{' '}
-          only (no <code>-t</code>), so the diff goes from a commit to the working tree.
-        </p>
-      )}
+        ))
+        .with('patch', () => (
+          <>
+            <p>
+              Comments work by inserting lines into files in the working copy. A patch has
+              no working copy, so comments are off.
+            </p>
+            <p>
+              To comment on a patch, use Send, which pipes comments to the command given
+              with <code>--send</code>.
+            </p>
+          </>
+        ))
+        .with('jj', () => (
+          <>
+            <p>
+              Comments work by inserting lines into the code. This can only work if the
+              revset includes <code>@</code>. Otherwise, the inserted lines will land in{' '}
+              <code>@</code> but not in the diff being viewed.
+            </p>
+            <p>
+              The easiest way to get a diff with comments enabled is to run with the{' '}
+              <code>-f</code> flag to get a diff that starts at some revision and ends at{' '}
+              <code>@</code>.
+            </p>
+          </>
+        ))
+        .with('git', () => (
+          <>
+            <p>
+              Comments work by inserting lines into the code. This can only work if the
+              commit range includes the working copy. Otherwise, the inserted lines will
+              land in the working copy but not in the diff being viewed.
+            </p>
+            <p>
+              The easiest way to get a diff with comments enabled is to run with{' '}
+              <code>-f</code> only (no <code>-t</code>), so the diff goes from a commit to
+              the working tree.
+            </p>
+          </>
+        ))
+        .exhaustive()}
     </Modal>
   )
 }
 
 function CommentsDisabledBanner({
   onLearnMore,
-  vcs,
+  source,
   send,
-  interdiff,
 }: {
   onLearnMore: () => void
-  vcs: 'jj' | 'git'
+  source: DiffResponse['source']
   send: boolean
-  interdiff: boolean
 }) {
   return (
     <div className="comments-disabled-banner">
-      {send ? (
-        'Inline comments are off for this diff, but Send still works.'
-      ) : interdiff ? (
-        'Comments are disabled for interdiffs.'
-      ) : vcs === 'jj' ? (
-        <>
-          Comments are disabled because the revset does not include <code>@</code>.
-        </>
-      ) : (
-        'Comments are disabled because the commit range does not end at the working copy.'
-      )}{' '}
+      {send
+        ? 'Inline comments are off for this diff, but Send still works.'
+        : match(source)
+            .with('interdiff', () => 'Comments are disabled for interdiffs.')
+            .with('patch', () => 'Comments are disabled for patches.')
+            .with('jj', () => (
+              <>
+                Comments are disabled because the revset does not include <code>@</code>.
+              </>
+            ))
+            .with(
+              'git',
+              () =>
+                'Comments are disabled because the commit range does not end at the working copy.',
+            )
+            .exhaustive()}{' '}
       <a
         href="#"
         onClick={(e) => {
@@ -2440,11 +2464,14 @@ function DiffView() {
       // explaining why, rather than letting it silently vanish. A collapsed file
       // isn't disabled: expanding it also opens it (see onToggleExpand).
       const showExpand = item.fileDiff.hunks.length > 0
-      const expandDisabledReason = expandable
-        ? null
-        : data?.interdiff
-          ? "Line expansion isn't available for interdiffs"
-          : "Line expansion isn't available for this diff range"
+      const expandDisabledReason =
+        expandable || !data
+          ? null
+          : match(data.source)
+              .with('interdiff', () => "Line expansion isn't available for interdiffs")
+              .with('patch', () => "Line expansion isn't available for patches")
+              .with('jj', 'git', () => "Line expansion isn't available for this diff range")
+              .exhaustive()
       return (
         <FileHeader
           fileDiff={item.fileDiff}
@@ -2539,7 +2566,12 @@ function DiffView() {
           }
           inlineUnavailable={
             !commentsEnabled
-              ? 'Inline comments need the diff to end at the working copy'
+              ? match(data?.source)
+                  .with('interdiff', () => 'Inline comments are off for interdiffs')
+                  .with('patch', () => 'Inline comments are off for patches')
+                  .otherwise(
+                    () => 'Inline comments need the diff to end at the working copy',
+                  )
               : side === 'deletions'
                 ? 'Inline comments go on the new side of the diff'
                 : null
@@ -3263,9 +3295,8 @@ function DiffView() {
     <>
       {!data.commentsEnabled && (
         <CommentsDisabledBanner
-          vcs={data.vcs}
+          source={data.source}
           send={data.send}
-          interdiff={data.interdiff}
           onLearnMore={() => setShowCommentsInfo(true)}
         />
       )}
@@ -3280,6 +3311,7 @@ function DiffView() {
             repo={data.repo}
             cwd={data.cwd}
             command={data.revset}
+            source={data.source}
             fileHashes={fileHashes}
             viewed={viewed}
             resolvedTheme={resolvedTheme}
@@ -3310,11 +3342,7 @@ function DiffView() {
         </div>
         {showHelp && <HelpModal send={data.send} onClose={() => setShowHelp(false)} />}
         {showCommentsInfo && (
-          <CommentsModal
-            vcs={data.vcs}
-            interdiff={data.interdiff}
-            onClose={() => setShowCommentsInfo(false)}
-          />
+          <CommentsModal source={data.source} onClose={() => setShowCommentsInfo(false)} />
         )}
         <div
           className="diff-body"

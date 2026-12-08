@@ -12,7 +12,14 @@ import { join } from 'node:path'
 import { parsePatchFiles } from '@pierre/diffs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiffArgs } from '../shared/types.ts'
-import { diffCommand, diffPaths, extractFileHashes, normalizeJjRenames } from './diff.ts'
+import {
+  diffCommand,
+  diffPaths,
+  extractFileHashes,
+  getDiff,
+  normalizeJjRenames,
+  normalizePatch,
+} from './diff.ts'
 import { isolateVcsConfig, requireJj, run } from '../testUtil.ts'
 
 const base = { toWorkingCopy: true, files: [], endpoints: null }
@@ -364,5 +371,177 @@ describe('paths git quotes (integration)', () => {
 
   it("has a quoted rename's old name", () => {
     expect(diffPaths({ patch, fileHashes: extractFileHashes(patch) })).toContain('olé.txt')
+  })
+})
+
+const fileTypes = (patch: string) =>
+  parsePatchFiles(patch).flatMap((p) => p.files.map((f) => [f.type, f.name]))
+
+/** A changed file and an added one, as git writes them with path prefixes `x` and `y` */
+const prefixed = (x: string, y: string) =>
+  [
+    `diff --git ${x}src/f.txt ${y}src/f.txt`,
+    'index 1111111..2222222 100644',
+    `--- ${x}src/f.txt`,
+    `+++ ${y}src/f.txt`,
+    '@@ -1 +1 @@',
+    '-a',
+    '+b',
+    `diff --git ${x}new.txt ${y}new.txt`,
+    'new file mode 100644',
+    'index 0000000..3333333',
+    '--- /dev/null',
+    `+++ ${y}new.txt`,
+    '@@ -0,0 +1 @@',
+    '+--- c/x',
+    '',
+  ].join('\n')
+
+describe('normalizePatch', () => {
+  it('gives plain diff -u output git headers', () => {
+    const plain = [
+      'diff -u old/f.md new/f.md',
+      '--- old/f.md\t2026-12-02 15:55:50',
+      '+++ new/f.md\t2026-12-02 15:56:10',
+      '@@ -1,2 +1,2 @@',
+      ' a',
+      '-b',
+      '+B',
+      '--- /dev/null',
+      '+++ b/added.md',
+      '@@ -0,0 +1 @@',
+      '+new',
+      '--- a/gone.md',
+      '+++ /dev/null',
+      '@@ -1 +0,0 @@',
+      '-old',
+      '',
+    ].join('\n')
+    expect(normalizePatch(plain)).toBe(
+      [
+        'diff --git a/old/f.md b/new/f.md',
+        '--- a/old/f.md',
+        '+++ b/new/f.md',
+        '@@ -1,2 +1,2 @@',
+        ' a',
+        '-b',
+        '+B',
+        'diff --git a/added.md b/added.md',
+        'new file mode 100644',
+        '--- /dev/null',
+        '+++ b/added.md',
+        '@@ -0,0 +1 @@',
+        '+new',
+        'diff --git a/gone.md b/gone.md',
+        'deleted file mode 100644',
+        '--- a/gone.md',
+        '+++ /dev/null',
+        '@@ -1 +0,0 @@',
+        '-old',
+        '',
+      ].join('\n'),
+    )
+    expect(fileTypes(normalizePatch(plain))).toEqual([
+      ['change', 'new/f.md'],
+      ['new', 'added.md'],
+      ['deleted', 'gone.md'],
+    ])
+  })
+
+  it("doesn't take removed and added lines that look like headers for one", () => {
+    const sql = ['--- f.sql', '+++ f.sql', '@@ -1 +1 @@', '--- old', '+++ new', ''].join(
+      '\n',
+    )
+    expect(normalizePatch(sql).match(/^diff --git /gm)).toHaveLength(1)
+  })
+
+  it('keeps a directory named a or b', () => {
+    const inA = '--- a/f.txt\n+++ a/f.txt\n@@ -1 +1 @@\n-x\n+y\n'
+    expect(normalizePatch(inA)).toContain('diff --git a/a/f.txt b/a/f.txt\n')
+  })
+
+  it('converts CRLF line endings to LF when every line has them', () => {
+    const plain = '--- /dev/null\n+++ b/f.txt\n@@ -0,0 +1 @@\n+new\n'
+    expect(normalizePatch(plain.replaceAll('\n', '\r\n'))).toBe(normalizePatch(plain))
+    // A CR in a patch with LF endings is part of a file's line.
+    const crlfFile = 'diff --git a/f.txt b/f.txt\n@@ -1 +1 @@\n-a\r\n+b\r\n'
+    expect(normalizePatch(crlfFile)).toBe(crlfFile)
+  })
+
+  it("leaves a merge's combined diff alone", () => {
+    const merge = [
+      'diff --cc f.txt',
+      'index 1111111,2222222..3333333',
+      '--- a/f.txt',
+      '+++ b/f.txt',
+      '@@@ -1,2 -1,2 +1,2 @@@',
+      '--- old',
+      '+++ new',
+      '  same',
+      '',
+    ].join('\n')
+    expect(normalizePatch(merge)).toBe(merge)
+  })
+
+  it("gives git's other prefixes, or none, a/ and b/", () => {
+    const standard = prefixed('a/', 'b/')
+    expect(normalizePatch(standard)).toBe(standard)
+    expect(normalizePatch(prefixed('c/', 'w/'))).toBe(standard)
+    expect(normalizePatch(prefixed('', ''))).toBe(standard)
+    expect(Object.keys(extractFileHashes(normalizePatch(prefixed('i/', 'w/'))))).toEqual([
+      'src/f.txt',
+      'new.txt',
+    ])
+  })
+
+  it('leaves git headers alone', () => {
+    expect(normalizePatch(INTERDIFF)).toBe(INTERDIFF)
+  })
+
+  it('marks jj renames', () => {
+    const renamed = 'diff --git a/a.txt b/b.txt\nrename from a.txt\nrename to b.txt\n'
+    expect(fileTypes(normalizePatch(renamed))).toEqual([['rename-pure', 'b.txt']])
+  })
+
+  it('strips colors', () => {
+    const colored =
+      '\x1b[1mdiff --git a/f.txt b/f.txt\x1b[m\n@@ -1 +1 @@\n\x1b[31m-a\x1b[m\n'
+    expect(normalizePatch(colored)).toBe('diff --git a/f.txt b/f.txt\n@@ -1 +1 @@\n-a\n')
+  })
+
+  it('refuses what has no files, unless it is blank', () => {
+    expect(() => normalizePatch(' f.txt | 2 +-\n')).toThrow('Not a unified diff')
+    expect(normalizePatch('\n')).toBe('\n')
+  })
+})
+
+const patchSource = (text: string) => ({ vcs: null, label: 'p', read: () => text })
+/** diff -u output with no blob IDs, changing f.txt's `a` to `line` */
+const plainPatch = (line: string) => `--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-a\n+${line}\n`
+
+describe('getDiff with a patch', () => {
+  it('keys a file with an index line on its new blob', async () => {
+    const { fileHashes } = await getDiff(patchSource(INTERDIFF), '/nowhere')
+    expect(fileHashes['f.txt']).toBe('a7bc997ebe')
+  })
+
+  // With no blob ID, a file's hash covers its whole block.
+  it('keys a file without one on its content', async () => {
+    const [first, same, changed] = await Promise.all(
+      ['b', 'b', 'c'].map(
+        async (line) => (await getDiff(patchSource(plainPatch(line)), '/')).fileHashes,
+      ),
+    )
+    expect(Object.keys(first!)).toEqual(['f.txt'])
+    expect(same).toEqual(first)
+    expect(changed!['f.txt']).not.toBe(first!['f.txt'])
+  })
+
+  it('reads the patch each time', async () => {
+    let text = INTERDIFF
+    const src = { vcs: null, label: 'p', read: async () => text }
+    expect((await getDiff(src, '/')).patch).toBe(INTERDIFF)
+    text = ''
+    expect(await getDiff(src, '/')).toEqual({ patch: '', fileHashes: {} })
   })
 })

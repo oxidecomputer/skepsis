@@ -62,6 +62,23 @@ export type DiffArgs = ({ vcs: 'jj'; args: string[] } | { vcs: 'git'; args: stri
   displayArgs?: string[]
 }
 
+/** A patch the caller supplies, shown in place of running jj or git. `vcs`
+ *  is null to tell it apart from DiffArgs. */
+export interface PatchSource {
+  vcs: null
+  /** The patch as it is now. Called for each run of the diff, so polling
+   *  picks up a patch that changes */
+  read: () => string | Promise<string>
+  /** Set when `read` gives the same text every time, as for stdin, so there
+   *  is nothing to refresh or poll for */
+  once?: boolean
+  /** Shown where the diff command is shown, and sent as `diff.command` */
+  label: string
+}
+
+/** What the page or the TUI shows: a jj or git diff, or a patch */
+export type DiffSource = DiffArgs | PatchSource
+
 // --- Comments for --send ---
 
 /** Consecutive lines of one side of a file, from line `lines[0]` to `lines[1]` */
@@ -118,10 +135,10 @@ export interface DiffResponse {
   repo: string
   /** The absolute path of that directory */
   cwd: string
-  vcs: 'jj' | 'git'
-  /** Whether this is a `jj interdiff`, which has no inline comments or hunk
+  /** What produced the patch, which decides how the page explains what it
+   *  doesn't offer: an interdiff or a patch has no inline comments or hunk
    *  expansion */
-  interdiff: boolean
+  source: 'jj' | 'git' | 'interdiff' | 'patch'
   commentsEnabled: boolean
   /** Whether diff endpoints resolved, so /api/file-contents can serve full
    *  file contents for hunk expansion. */

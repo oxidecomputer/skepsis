@@ -11,17 +11,22 @@
 // terminal, writes the raw patch and skips loading the rest of the TUI. Otherwise it delegates to
 // pager.ts.
 import { appendFileSync } from 'node:fs'
-import type { DiffArgs } from '../shared/types.ts'
+import type { DiffSource } from '../shared/types.ts'
 
 export interface TuiOptions {
-  /** The diff to run, or null to read the patch from stdin */
-  diffSource: DiffArgs | null
+  /** The diff to run, or the patch to show */
+  diffSource: DiffSource
+  /** Whether skepsis is acting as a pager: stdin is not a terminal and no flag or path chose the
+   * diff. A pager passes input that isn't a patch through unchanged and inspects its parent
+   * process for the diff command. */
+  pager: boolean
   cwd: string
   /** --send */
   send: string | null
   /** --tab-size */
   tabSize: number
-  /** Poll for changes when the diff ends at the working copy (disabled by --no-poll). */
+  /** Poll for changes when the diff ends at the working copy or is a patch file (disabled by
+   * --no-poll). */
   poll: boolean
 }
 
@@ -39,7 +44,7 @@ export async function runTui(opts: TuiOptions) {
     const { run } = await import('./pager.ts')
     return run(opts, mark)
   }
-  if (!opts.diffSource) return void process.stdin.pipe(process.stdout)
+  if (opts.pager) return void process.stdin.pipe(process.stdout)
   const { getDiff } = await import('../core/diff.ts')
   process.stdout.write((await getDiff(opts.diffSource, opts.cwd)).patch)
 }

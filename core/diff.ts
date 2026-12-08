@@ -8,7 +8,7 @@
 
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import type { DiffArgs, FileHashes } from '../shared/types.ts'
+import type { DiffArgs, DiffSource, FileHashes } from '../shared/types.ts'
 import { diffGitPaths, unquote } from './gitPaths.ts'
 
 function run(
@@ -127,11 +127,124 @@ export function normalizeJjRenames(patch: string): string {
   return out.join('\n')
 }
 
-/** Run the diff in `cwd`, the repo it's of */
+/** Matches ANSI SGR codes, as in a patch from `git diff --color` */
+// oxlint-disable-next-line no-control-regex -- matches terminal escape sequences
+const ANSI = /\x1b\[[0-9;:]*m/g
+
+/**
+ * A supplied patch in the form the VCS paths produce: ANSI colors stripped,
+ * a `diff --git` header added to each file of plain unified diff output
+ * (`diff -u`) so the parsers downstream find it, git's other path prefixes
+ * (`c/` and `w/` under diff.mnemonicPrefix, or none under diff.noprefix)
+ * replaced with `a/` and `b/`, and jj's renames fixed up.
+ * If every line ends in CRLF, as in a patch saved on Windows, CRLF becomes
+ * LF. A patch with any bare LF is left alone: git writes its headers with
+ * LF, so a CR there is content from a file with CRLF endings.
+ * Throws when the result has no files, except for a blank patch, which is
+ * an empty diff.
+ */
+export function normalizePatch(text: string): string {
+  const crlf = text.includes('\r\n') && !/(^|[^\r])\n/.test(text)
+  const lines = (crlf ? text.replaceAll('\r\n', '\n') : text).replace(ANSI, '').split('\n')
+  const out: string[] = []
+  // Lines left in the current hunk on each side, so a removed `-- x` and an
+  // added `++ y` aren't taken for file headers
+  let [oldLeft, newLeft] = [0, 0]
+  // Whether a `diff --git`, `--cc`, or `--combined` line came after the last
+  // `@@` hunk, so the next `---` and `+++` lines are already under a header.
+  // A merge's `@@@` hunks aren't counted above and leave this set, which
+  // keeps `---` and `+++` lines in them from being taken for file headers.
+  let headed = false
+  // How to give the `---` and `+++` paths under the current git header their
+  // `a/` and `b/`, or null when they have them
+  let prefix: ((path: string, side: string) => string) | null = null
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if ((oldLeft > 0 || newLeft > 0) && /^([-+ \\]|$)/.test(line)) {
+      if (line[0] !== '+' && line[0] !== '\\') oldLeft--
+      if (line[0] !== '-' && line[0] !== '\\') newLeft--
+      out.push(line)
+      continue
+    }
+    // Any other line ends the hunk, even one shorter than its header says
+    oldLeft = newLeft = 0
+    const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line)
+    if (hunk) [oldLeft, newLeft] = [Number(hunk[1] ?? 1), Number(hunk[2] ?? 1)]
+    if (line.startsWith('@@ ')) headed = false
+    else if (/^diff --(git|cc|combined) /.test(line)) {
+      headed = true
+      prefix = null
+      const fixed = gitHeaderPrefix(line)
+      if (fixed) {
+        prefix = fixed.prefix
+        out.push(fixed.header)
+        continue
+      }
+    }
+    const side = headed && prefix && /^(---|\+\+\+) (?!\/dev\/null$)(.*)$/.exec(line)
+    if (side && prefix) {
+      out.push(`${side[1]} ${prefix(side[2]!, side[1] === '---' ? 'a' : 'b')}`)
+      continue
+    }
+    const next = lines[i + 1]
+    if (headed || !line.startsWith('--- ') || !next?.startsWith('+++ ')) {
+      out.push(line)
+      continue
+    }
+    // The paths without diff -u's tab and timestamp
+    let from = line.slice(4).split('\t')[0]!
+    let to = next.slice(4).split('\t')[0]!
+    const [added, deleted] = [from === '/dev/null', to === '/dev/null']
+    // Without a/ and b/ when each side has its own or is /dev/null.
+    // Otherwise `a` or `b` is a real directory.
+    if ((added || from.startsWith('a/')) && (deleted || to.startsWith('b/')))
+      [from, to] = [from.replace(/^a\//, ''), to.replace(/^b\//, '')]
+    // `diff -u old new` and `diff -ru` write their command line before a file
+    if (out.at(-1)?.startsWith('diff ')) out.pop()
+    out.push(`diff --git a/${added ? to : from} b/${deleted ? from : to}`)
+    // As `git diff --no-index` writes them, so the file shows as added or deleted
+    if (added) out.push('new file mode 100644')
+    if (deleted) out.push('deleted file mode 100644')
+    out.push(
+      added ? '--- /dev/null' : `--- a/${from}`,
+      deleted ? '+++ /dev/null' : `+++ b/${to}`,
+    )
+    i++
+  }
+  const patch = normalizeJjRenames(out.join('\n'))
+  if (text.trim() && !/^diff --(git|cc|combined) /m.test(patch))
+    throw new Error('Not a unified diff: it has no file headers')
+  return patch
+}
+
+/**
+ * A `diff --git` line whose paths don't have `a/` and `b/`, rewritten to have
+ * them, and what does the same for the `---` and `+++` paths under it. Null
+ * for a line that has them, a quoted one, and one with no prefixes whose two
+ * paths differ, which can't be told apart.
+ */
+function gitHeaderPrefix(
+  line: string,
+): { header: string; prefix: (path: string, side: string) => string } | null {
+  const rest = line.startsWith('diff --git ') ? line.slice(11) : null
+  if (rest === null || rest.includes('"') || /^a\/.* b\//.test(rest)) return null
+  const [from, to] = diffGitPaths(rest)
+  const header = `diff --git a/${from} b/${to}`
+  if (/^[ciow12]\/.* [ciow12]\//.test(rest))
+    return { header, prefix: (path, side) => path.replace(/^[ciow12]\//, `${side}/`) }
+  if (rest !== `${from} ${to}` || from !== to) return null
+  return { header, prefix: (path, side) => `${side}/${path}` }
+}
+
+/** Run the diff in `cwd`, the repo it's of, or read the patch */
 export async function getDiff(
-  src: DiffArgs,
+  src: DiffSource,
   cwd: string,
 ): Promise<{ patch: string; fileHashes: FileHashes }> {
+  if (src.vcs === null) {
+    const patch = normalizePatch(await src.read())
+    return { patch, fileHashes: extractFileHashes(patch) }
+  }
   const { cmd, args } = diffCommand(src)
   const { stdout, stderr, code } = await run(cmd, args, cwd)
   if (code !== 0) {

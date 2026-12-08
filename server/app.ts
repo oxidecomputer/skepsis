@@ -11,7 +11,7 @@ import { HTTPException } from 'hono/http-exception'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { zValidator } from '@hono/zod-validator'
 import { basename, join } from 'node:path'
-import type { DiffArgs } from '../shared/types.ts'
+import type { DiffSource } from '../shared/types.ts'
 import { diffPaths, getDiff, patchHash } from '../core/diff.ts'
 import { commentsAllowed } from '../core/diffSource.ts'
 import { displayCommand } from '../core/displayCommand.ts'
@@ -45,10 +45,11 @@ import type {
 } from '../shared/types.ts'
 
 export interface BuildOptions {
-  diffSource: DiffArgs
+  diffSource: DiffSource
   /** Absolute. Where jj/git run, and what comment and file paths are relative to */
   cwd: string
-  /** Serve /api/diff-hash for the page's change polling. Default true. */
+  /** Serve /api/diff-hash for the page's change polling. Default true. Off
+   *  for a patch that is read once, whatever this says. */
   poll?: boolean
   /** Delivers a comment the page sends. Unset, /api/send doesn't exist and
    *  the page has no Send button. */
@@ -72,7 +73,8 @@ export interface App {
 /** The page and its API for one diff. Runs the diff once and rejects if it
  *  fails. */
 export async function buildApp(opts: BuildOptions): Promise<App> {
-  const { diffSource, cwd, poll = true, send, guard = true } = opts
+  const { diffSource, cwd, send, guard = true } = opts
+  const poll = (opts.poll ?? true) && !(diffSource.vcs === null && diffSource.once)
   const { tabSize = DEFAULT_TAB_SIZE } = opts
   // The paths in the latest diff. A request's path is joined onto the repo
   // directory, so the routes that read or write files only take one of these:
@@ -119,6 +121,9 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
   })
 
   const commentsEnabled = commentsAllowed(diffSource)
+  const expandable = diffSource.vcs !== null && diffSource.endpoints !== null
+  const source =
+    diffSource.vcs === null ? 'patch' : diffSource.interdiff ? 'interdiff' : diffSource.vcs
 
   app.get('/api/diff', async (c) => {
     const { patch, fileHashes } = await runDiff()
@@ -133,10 +138,9 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
       revset: displayCommand(diffSource),
       repo: basename(cwd),
       cwd,
-      vcs: diffSource.vcs,
-      interdiff: !!diffSource.interdiff,
+      source,
       commentsEnabled,
-      expandable: diffSource.endpoints !== null,
+      expandable,
       fileHashes,
       patchHash: patchHash(patch),
       poll,
@@ -171,6 +175,8 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
 
   app.get('/api/file-contents', zValidator('query', fileContentsQuerySchema), async (c) => {
     const { path, oldPath } = c.req.valid('query')
+    if (diffSource.vcs === null)
+      throw new HTTPException(400, { message: 'A patch has no files to read' })
     await requireInDiff(path)
     if (oldPath) await requireInDiff(oldPath)
     const contents = await getFileContents(diffSource, cwd, path, oldPath)
