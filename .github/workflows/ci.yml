@@ -40,21 +40,8 @@ jobs:
       # Runs dist/cli.js --tui in a pseudo-terminal, so this must follow Build
       - name: Terminal UI tests
         run: npm run test:pty
-      - name: Playwright version
-        id: playwright
-        run: echo "version=$(node --print "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install chromium firefox
-      # The cache has the browsers but not the apt packages they need
-      - name: Install Playwright system packages
-        run: npx playwright install-deps chromium firefox
+        run: npx playwright install --with-deps chromium firefox
       # Runs against the built UI in dist/web, so this must follow Build
       - name: E2E tests
         run: npm run e2e
