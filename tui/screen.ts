@@ -281,24 +281,36 @@ export class Screen {
     }
   }
 
-  /** Scrolls viewport and cursor together by `n` lines, as `d` and `ctrl-f` do. */
+  /** Scrolls the viewport by `n` lines, as `d` and `ctrl-f` do, and puts the cursor on the stop at
+   * or after its old screen line. */
   page(n: number) {
-    const y = this.lineOf(this.cursor) ?? 0
+    const y = Math.max(0, this.lineOf(this.cursor) ?? 0)
     const was = this.scroll
     this.scroll = n > 0 ? this.advance(this.scroll, n) : this.retreat(this.scroll, -n)
     this.clamp()
-    const moved = this.scroll[0] !== was[0] || this.scroll[1] !== was[1]
-    const at = this.rowAt(Math.max(0, y))
-    if (!moved) {
+    if (this.scroll[0] === was[0] && this.scroll[1] === was[1]) {
       if (n > 0) this.last()
       else this.first()
       return
     }
-    if (at)
-      this.cursor = isStop(this.rows[at[0]]!)
-        ? at[0]
-        : (this.nextStop(true, undefined, at[0]) ?? at[0])
     this.anchor = undefined
+    const at = this.rowAt(y)
+    if (!at) return this.fit()
+    const [row, offset] = at
+    const stop = isStop(this.rows[row]!)
+    const next = this.nextStop(true, undefined, row)
+    // If `row` starts above the screen, fit() would scroll up to its first line. Going down, that
+    // would undo the page, so the cursor goes to `next` if it starts on screen, and otherwise
+    // fit() is skipped. Going up, fit() runs only if the whole row fits on screen. For a taller
+    // row it would skip the lines in between.
+    if (offset > y) {
+      const skip = n > 0 && next !== undefined && this.lineOf(next) !== undefined
+      if (skip) this.cursor = next
+      else if (stop) this.cursor = row
+      if (skip || (n < 0 && this.height(row) <= this.body)) this.fit()
+      return
+    }
+    this.cursor = stop ? row : (next ?? row)
     this.fit()
   }
 

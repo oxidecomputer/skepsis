@@ -585,6 +585,54 @@ it('a wrapped line numbered 100000 or more is drawn whole, its gutter wider', as
   expect(run.screen()).toContain('100000 +')
 })
 
+it('d, u, and space page through a line taller than the screen', async () => {
+  const words = Array.from({ length: 1500 }, (_, i) => `w${i}`).join(' ')
+  const run = await open(
+    file('tall.txt', `@@ -1,3 +1,3 @@\n line 1\n-old\n+${words}\n line 3\n`),
+    { height: 20 },
+  )
+  const s = run.app.view.screen
+  const tall = s.rows.findIndex((_, i) => s.height(i) > 3 * s.body)
+  s.moveTo(tall)
+  expect(s.scroll).toEqual([tall, 0])
+  const half = Math.floor(s.body / 2)
+  await run.type('d')
+  expect([s.cursor, s.scroll]).toEqual([tall, [tall, half]])
+  expect(run.screen()).not.toContain('w0 ')
+  await run.type('<space>')
+  expect([s.cursor, s.scroll]).toEqual([tall, [tall, half + s.body]])
+  await run.type('u')
+  expect([s.cursor, s.scroll]).toEqual([tall, [tall, s.body]])
+  // d keeps going half a screen at a time. The cursor leaves the line once the next one starts
+  // on screen.
+  const lines: number[] = []
+  while (s.cursor === tall) {
+    lines.push(s.scroll[1])
+    run.app.key('d')
+  }
+  expect(lines).toEqual(lines.map((_, i) => s.body + i * half))
+  expect(lines.at(-1)).toBeGreaterThan(s.height(tall) - s.body - half)
+  expect(run.app.view.cursorRow.left?.text).toBe('line 3')
+})
+
+it('d and u page past a line taller than half the screen', async () => {
+  const words = Array.from({ length: 200 }, (_, i) => `w${i}`).join(' ')
+  const run = await open(
+    file('tall.txt', `@@ -1,30 +1,30 @@\n-old\n+${words}\n${ctx(2, 30)}`),
+    { height: 20 },
+  )
+  const s = run.app.view.screen
+  const tall = s.rows.findIndex((_, i) => s.height(i) > s.body / 2)
+  expect(s.height(tall)).toBeLessThan(s.body)
+  s.moveTo(tall)
+  await run.type('d')
+  expect(s.cursor).toBeGreaterThan(tall)
+  expect(s.scroll[0]).toBe(tall)
+  expect(s.scroll[1]).toBeGreaterThan(0)
+  await run.type('u')
+  expect([s.cursor, s.scroll]).toEqual([tall, [0, 0]])
+})
+
 it('the comment box moves, deletes, and draws an emoji with a variation selector whole', () => {
   const area = new TextArea()
   area.insert('a⚠')
