@@ -165,6 +165,14 @@ describe('buildPayload', () => {
       text: 'why two?',
     })
   })
+
+  it("has a patch's label for the command", () => {
+    const patch = { vcs: null, label: 'stdin', read: () => '' }
+    expect(buildPayload(patch, '/repo', comment)).toMatchObject({
+      diff: { command: 'stdin', toWorkingCopy: false },
+      prompt: expect.stringContaining('(new side of `stdin`)'),
+    })
+  })
 })
 
 describe('runSend', () => {

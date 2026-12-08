@@ -12,7 +12,13 @@ import { join } from 'node:path'
 import { parsePatchFiles } from '@pierre/diffs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiffArgs } from '../shared/types.ts'
-import { diffCommand, diffPaths, extractFileHashes, normalizeJjRenames } from './diff.ts'
+import {
+  diffCommand,
+  diffPaths,
+  extractFileHashes,
+  getDiff,
+  normalizeJjRenames,
+} from './diff.ts'
 import { isolateVcsConfig, requireJj, run } from '../testUtil.ts'
 
 const base = { toWorkingCopy: true, files: [], endpoints: null }
@@ -364,5 +370,22 @@ describe('paths git quotes (integration)', () => {
 
   it("has a quoted rename's old name", () => {
     expect(diffPaths({ patch, fileHashes: extractFileHashes(patch) })).toContain('olé.txt')
+  })
+})
+
+const patchSource = (text: string) => ({ vcs: null, label: 'p', read: () => text })
+
+describe('getDiff with a patch', () => {
+  it('keys a file with an index line on its new blob', async () => {
+    const { fileHashes } = await getDiff(patchSource(INTERDIFF), '/nowhere')
+    expect(fileHashes['f.txt']).toBe('a7bc997ebe')
+  })
+
+  it('reads the patch each time', async () => {
+    let text = INTERDIFF
+    const src = { vcs: null, label: 'p', read: async () => text }
+    expect((await getDiff(src, '/')).patch).toBe(INTERDIFF)
+    text = ''
+    expect(await getDiff(src, '/')).toEqual({ patch: '', fileHashes: {} })
   })
 })

@@ -11,7 +11,7 @@
 // added, but removing or changing one is a major version.
 
 import { spawn } from 'node:child_process'
-import type { CodeRun, DiffArgs, LineChange, SendInput } from '../shared/types.ts'
+import type { CodeRun, DiffSource, LineChange, SendInput } from '../shared/types.ts'
 import { displayCommand } from './displayCommand.ts'
 
 /** Payload piped to the --send command: the comment plus diff metadata. */
@@ -31,11 +31,9 @@ export interface SendPayload extends SendInput {
 
 export type { SendInput }
 
-/** Builds the --send payload. `diffSource` is null when the TUI read a patch
- *  from stdin without knowing the producing command, which is recorded as
- *  `stdin` (matching jjr). */
+/** Builds the --send payload. A patch's label stands in for the command. */
 export function buildPayload(
-  diffSource: DiffArgs | null,
+  diffSource: DiffSource,
   root: string,
   input: SendInput,
 ): SendPayload {
@@ -43,8 +41,8 @@ export function buildPayload(
     version: 1 as const,
     root,
     diff: {
-      command: diffSource ? displayCommand(diffSource) : 'stdin',
-      toWorkingCopy: diffSource?.toWorkingCopy ?? false,
+      command: displayCommand(diffSource),
+      toWorkingCopy: diffSource.vcs !== null && diffSource.toWorkingCopy,
     },
     file: input.file,
     side: input.side,

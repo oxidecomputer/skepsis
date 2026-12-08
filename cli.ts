@@ -8,14 +8,15 @@
  */
 
 import { spawn } from 'child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFile } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isatty } from 'node:tty'
+import { promisify } from 'node:util'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
 import { urlOpenCommand } from './core/openCommand.ts'
 import { DEFAULT_TAB_SIZE, LOOPBACK } from './shared/types.ts'
-import type { DiffArgs } from './shared/types.ts'
+import type { DiffArgs, PatchSource } from './shared/types.ts'
 
 function parsePort(value: string): number {
   const port = /^\d+$/.test(value) ? Number(value) : NaN
@@ -130,6 +131,18 @@ function resolveDiffSource(): DiffArgs {
   }
 }
 
+/** The patch on stdin, read once when it's first needed */
+function stdinPatch(): PatchSource {
+  let text: Promise<string> | undefined
+  // Read asynchronously so the TUI handles ctrl-c on /dev/tty while waiting.
+  return {
+    vcs: null,
+    label: 'stdin',
+    once: true,
+    read: () => (text ??= promisify(readFile)(0, 'utf8')),
+  }
+}
+
 /** Starts the TUI. Browser flags are refused when given on the command line
  *  (their environment variables are ignored). */
 async function startTui() {
@@ -151,12 +164,14 @@ async function startTui() {
     opts.revisions || opts.from || opts.to || opts.interdiff || opts.git || files.length
   // Use isatty(0) instead of touching process.stdin, which makes a pipe
   // non-blocking and breaks the pager's synchronous read.
-  const diffSource = !isatty(0) && !choosesDiff ? null : resolveDiffSource()
+  const pager = !isatty(0) && !choosesDiff
+  const diffSource = pager ? stdinPatch() : resolveDiffSource()
   // Loaded dynamically, as the server is below, so that a browser run never
   // loads the TUI.
   const { runTui } = await import('./tui/main.ts')
   await runTui({
     diffSource,
+    pager,
     cwd,
     send,
     tabSize: opts.tabSize,

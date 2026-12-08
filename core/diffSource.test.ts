@@ -93,9 +93,10 @@ describe('in a repo other than the process cwd', () => {
   })
 })
 
-it('allows comments only in a diff, not an interdiff, that ends at the working copy', () => {
+it('allows comments only in a diff, not an interdiff or a patch, that ends at the working copy', () => {
   const src = { vcs: 'jj' as const, args: [], files: [], endpoints: null }
   expect(commentsAllowed({ ...src, toWorkingCopy: true })).toBe(true)
   expect(commentsAllowed({ ...src, toWorkingCopy: false })).toBe(false)
   expect(commentsAllowed({ ...src, toWorkingCopy: true, interdiff: true })).toBe(false)
+  expect(commentsAllowed({ vcs: null, label: 'patch', read: () => '' })).toBe(false)
 })

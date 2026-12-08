@@ -8,7 +8,7 @@
 
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import type { DiffArgs, FileHashes } from '../shared/types.ts'
+import type { DiffArgs, DiffSource, FileHashes } from '../shared/types.ts'
 import { diffGitPaths, unquote } from './gitPaths.ts'
 
 function run(
@@ -127,11 +127,15 @@ export function normalizeJjRenames(patch: string): string {
   return out.join('\n')
 }
 
-/** Run the diff in `cwd`, the repo it's of */
+/** Run the diff in `cwd`, the repo it's of, or read the patch */
 export async function getDiff(
-  src: DiffArgs,
+  src: DiffSource,
   cwd: string,
 ): Promise<{ patch: string; fileHashes: FileHashes }> {
+  if (src.vcs === null) {
+    const patch = await src.read()
+    return { patch, fileHashes: extractFileHashes(patch) }
+  }
   const { cmd, args } = diffCommand(src)
   const { stdout, stderr, code } = await run(cmd, args, cwd)
   if (code !== 0) {

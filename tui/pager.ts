@@ -8,8 +8,8 @@
 
 // TUI pager lifecycle: enters raw mode, loads the patch (from stdin or VCS), then runs the
 // full-screen interactive loop until `q` or `Q`.
-import { readFile } from 'node:fs'
 import type * as CommentLib from '../core/comment.ts'
+import { commentsAllowed } from '../core/diffSource.ts'
 import { buildPayload, oneAtATime, runSend } from '../core/send.ts'
 import { loadTheme, saveTheme } from '../core/settings.ts'
 import { App } from './app.ts'
@@ -54,7 +54,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     patchText,
     opts.tabSize,
     opts.cwd,
-    Boolean(opts.diffSource?.toWorkingCopy && !opts.diffSource.interdiff),
+    commentsAllowed(opts.diffSource),
   )
   mark('parsed')
   if (!patch.files.length) {
@@ -122,14 +122,16 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
       redraw: () => redraw?.(),
       refresh: async () => {
         if (!follow)
-          return "r can't run the diff again: skepsis read it on stdin, from a command it can't tell"
+          return opts.pager
+            ? "r can't run the diff again: skepsis read it on stdin, from a command it can't tell"
+            : "r can't read the patch again: skepsis read it on stdin"
         return (await follow.refresh()) ? undefined : "The diff hasn't changed"
       },
       saveTheme: (theme) => saveTheme(theme, 'tuiTheme'),
     },
     !!send,
     cwd,
-    Boolean(source?.toWorkingCopy && !source.interdiff),
+    commentsAllowed(source),
   )
   const view = app.view
   /** Background whole-file highlighter, initialized after the first frame. */
@@ -182,9 +184,9 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   // load viewed marks for cwd (shared with the web UI), start whole-file highlighting, and enable
   // diff polling.
   void (async () => {
-    if (!source) {
-      source = (await import('./source.ts')).parentDiff(cwd) ?? null
-      view.canWrite = Boolean(source?.toWorkingCopy && !source.interdiff)
+    if (opts.pager) {
+      source = (await import('./source.ts')).parentDiff(cwd) ?? source
+      view.canWrite = commentsAllowed(source)
     }
     mark('source')
     const [{ PatchMarks }, { getGeneratedFiles }] = await Promise.all([
@@ -196,7 +198,9 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
       patch.files.map((f) => f.path),
     ).catch(() => [])
     try {
-      view.showMarks(await PatchMarks.load(patch, cwd, source?.interdiff))
+      view.showMarks(
+        await PatchMarks.load(patch, cwd, source.vcs !== null && source.interdiff),
+      )
     } catch (err) {
       view.message = `The viewed marks couldn't be read: ${(err as Error).message}`
     }
@@ -207,7 +211,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     const { Upgrades } = await import('./wholeFile.ts')
     upgrades = new Upgrades(view, cwd, redraw!, mark, view.canWrite)
     void upgrades.kick()
-    if (!source) return
+    if (source.vcs === null && source.once) return
     follow = new (await import('./follow.ts')).Follow(
       app,
       source,
@@ -215,7 +219,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
       opts.tabSize,
       patch.text,
     )
-    if (source.toWorkingCopy && opts.poll) follow.poll(POLL_MS)
+    if ((source.vcs === null || source.toWorkingCopy) && opts.poll) follow.poll(POLL_MS)
   })()
   void highlightAll(patch, () => {
     mark('highlighted')
@@ -238,14 +242,9 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
   }
 }
 
-/** Reads the patch from stdin or runs the diff command. On diff failure, restores the terminal,
- * prints the error, and exits with status 1, as skepsis does for the browser. */
+/** Reads the patch or runs the diff command. On failure, restores the terminal, prints the error,
+ * and exits with status 1, as skepsis does for the browser. */
 async function readPatch({ diffSource, cwd }: TuiOptions, term: Terminal): Promise<string> {
-  // Read stdin asynchronously so ctrl-c on /dev/tty is handled while waiting.
-  if (!diffSource)
-    return new Promise((done, fail) =>
-      readFile(0, 'utf8', (err, text) => (err ? fail(err) : done(text))),
-    )
   const { getDiff } = await import('../core/diff.ts')
   try {
     return (await getDiff(diffSource, cwd)).patch
