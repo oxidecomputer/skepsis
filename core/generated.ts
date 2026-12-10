@@ -31,6 +31,10 @@ const LOCKFILES = new Set([
   'flake.lock',
 ])
 
+/** Whether `file` is a lockfile by name. The TUI folds these before its first frame, without
+ *  waiting on git for the attribute. */
+export const isLockfile = (file: string) => LOCKFILES.has(basename(file))
+
 /**
  * The files among `files` that are generated, which the page starts
  * collapsed, as GitHub does. The `linguist-generated` git attribute decides
@@ -45,7 +49,7 @@ export async function getGeneratedFiles(cwd: string, files: string[]): Promise<s
   const attrs = await checkAttr(cwd, files).catch(() => new Map<string, string>())
   return files.filter((file) => {
     const value = attrs.get(file)
-    if (value === undefined || value === 'unspecified') return LOCKFILES.has(basename(file))
+    if (value === undefined || value === 'unspecified') return isLockfile(file)
     return value !== 'unset' && value !== 'false'
   })
 }

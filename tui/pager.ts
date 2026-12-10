@@ -10,6 +10,7 @@
 // full-screen interactive loop until `q` or `Q`.
 import type * as CommentLib from '../core/comment.ts'
 import { commentsAllowed } from '../core/diffSource.ts'
+import { isLockfile } from '../core/generated.ts'
 import { buildPayload, oneAtATime, runSend } from '../core/send.ts'
 import { loadTheme, saveTheme } from '../core/settings.ts'
 import { App } from './app.ts'
@@ -143,6 +144,10 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     if (!highlightHunk(p, p.hunks[h]!))
       void load([langOf(p.files[p.hunks[h]!.file]!.path)]).then(() => redraw?.())
   }
+  // Fold lockfiles by name before the first frame so they don't briefly appear unfolded. After the
+  // first frame, the git check-attr result replaces this set, adding linguist-generated paths and
+  // dropping lockfiles with -linguist-generated.
+  view.showGenerated(patch.files.map((f) => f.path).filter(isLockfile))
   // Preload lexers for languages visible in the initial viewport before first draw.
   await load(
     [...view.screen.onScreen()].map(([i]) => langOf(patch.files[view.rows[i]!.file]!.path)),
