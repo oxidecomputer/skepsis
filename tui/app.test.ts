@@ -773,6 +773,16 @@ it('showGenerated folds and labels generated files without re-folding manually o
   expect(run.screen()).toContain('fn one()')
 })
 
+it('showGenerated unfolds a file that is no longer generated', async () => {
+  const run = await open(basic)
+  // The pager folds a lockfile by name before git says its attributes opt it out.
+  run.app.view.showGenerated(['src/lib.rs'])
+  run.app.view.showGenerated([])
+  expect(run.app.view.screen.foldedFiles[0]).toBe(false)
+  expect(run.screen()).not.toContain('generated ')
+  expect(run.screen()).toContain('fn one()')
+})
+
 it('renders binary PNGs inline with blank lines above and below when graphics are supported', async () => {
   const diff = [
     'diff --git a/dot.png b/dot.png',

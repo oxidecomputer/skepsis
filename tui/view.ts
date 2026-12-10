@@ -558,19 +558,16 @@ export class View {
     s.fit()
   }
 
-  /** Marks `paths` as generated files, folding any that weren't already known as generated. */
+  /** Sets the generated files to `paths`, folding any not already in the set and unfolding any no
+   * longer in it (such as a lockfile with `-linguist-generated`). */
   showGenerated(paths: Iterable<string>) {
-    const added = new Set<string>()
-    for (const p of paths) {
-      if (!this.generated.has(p)) {
-        this.generated.add(p)
-        added.add(p)
-      }
-    }
-    if (!added.size) return
+    const was = this.generated
+    this.generated = new Set(paths)
+    if (was.symmetricDifference(this.generated).size === 0) return
     const s = this.screen
     this.patch.files.forEach((f, i) => {
-      if (added.has(f.path)) s.foldedFiles[i] = true
+      const now = this.generated.has(f.path)
+      if (now !== was.has(f.path)) s.foldedFiles[i] = now
     })
     s.cursor = s.shownFor(s.cursor)
     s.clamp()
