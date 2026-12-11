@@ -629,7 +629,7 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     )
     const last = r.raw.lastIndexOf(LEAVE)
     const before = await screenOf(r.raw.slice(0, last), 30, 100)
-    expect(status(before)).toContain('The edit command was killed (SIGINT)')
+    expect(before.join('\n')).toContain('The edit command was killed (SIGINT)')
     expect(r.exit).toBe(0)
     expect(r.raw.endsWith(LEAVE)).toBeTruthy()
   })

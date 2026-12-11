@@ -134,7 +134,7 @@ it('says why a selection that starts on a header has no comment', async () => {
   const run = await open(patch, { send: true, width: 60, height: 20 })
   await drag(run, cell(run, '@@ -1,3'), cell(run, 'b = 2'))
   await run.type('c')
-  expect(run.screen().split('\n').at(-1)).toMatch(/selection starts outside/)
+  expect(run.app.view.message).toMatch(/selection starts outside/)
   expect(run.app.view.editor).toBeUndefined()
 })
 

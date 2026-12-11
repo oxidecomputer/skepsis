@@ -339,9 +339,7 @@ exports[`text selection copies what was drawn, by display width 1`] = `
  skepsis 5/11  ·  unicode.txt:2 (new)"
 `;
 
-exports[`the comment box needs --send, and esc cancels it 1`] = `" skepsis 2/22  ·  Can't comment: pass --send <command> or diff the working copy"`;
-
-exports[`the comment box needs --send, and esc cancels it 2`] = `
+exports[`the comment box needs --send, and esc cancels it 1`] = `
 " src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
 ▌   1    1  fn one() {                                                         ┃

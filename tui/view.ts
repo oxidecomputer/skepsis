@@ -104,8 +104,10 @@ export class View {
   /** Whether working-copy `<review>` comments can be written/resolved (diff ends at working copy
    * and is not an interdiff). */
   canWrite: boolean
-  /** Transient status-row message, and an error rendered in the error color. Both clear on the next
-   * keypress. */
+  /** Confirmation of what a key did, shown at the right of the status row. */
+  note = ''
+  /** Why a key did nothing, and a failure. Each floats over the diff, the error in the error color.
+   * All three clear on the next keypress. */
   message = ''
   error = ''
   /** First key of an in-progress two-key sequence such as `gg`. */
@@ -734,6 +736,7 @@ export class View {
 
   /** Handles a key name produced by input.ts and returns any app-level action. */
   key(k: string): Outcome {
+    this.note = ''
     this.message = ''
     this.error = ''
     if (this.editor) return this.#editorKey(k)
