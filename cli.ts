@@ -105,6 +105,12 @@ const program = new Command()
       .env('SKEPSIS_EDIT')
       .default('', '$VISUAL or $EDITOR, else vi'),
   )
+  .addOption(
+    new Option(
+      '--raw-comments',
+      'with --tui, show <review> comments as they are in the file (C toggles)',
+    ).env('SKEPSIS_RAW_COMMENTS'),
+  )
   .argument('[files...]', 'Limit diff to these paths (passed through to jj/git)')
   .addHelpText(
     'after',
@@ -194,23 +200,23 @@ function patchSource(file: string): PatchSource {
   }
 }
 
-/** Starts the TUI. Browser flags are refused when given on the command line
- *  (their environment variables are ignored). */
+/** The flags in `flags` given on the command line. Each mode rejects the other
+ *  mode's command-line flags and ignores its environment variables. */
+const fromCli = (flags: Partial<Record<keyof typeof opts, string>>) =>
+  Object.entries(flags).flatMap(([key, flag]) =>
+    program.getOptionValueSource(key as keyof typeof opts) === 'cli' ? [flag] : [],
+  )
+
 async function startTui() {
-  const browserFlags = {
+  const given = fromCli({
     dev: '--dev',
     host: '--host',
     port: '--port',
     open: '--no-open',
     openCmd: '--open-cmd',
     splitMode: '--split-mode',
-  }
-  const given = Object.entries(browserFlags).filter(
-    ([key]) => program.getOptionValueSource(key as keyof typeof opts) === 'cli',
-  )
-  if (given.length) {
-    fail(`--tui can't be combined with ${given.map(([, flag]) => flag).join(', ')}`)
-  }
+  })
+  if (given.length) fail(`--tui can't be combined with ${given.join(', ')}`)
   // As a pager, read the patch on stdin unless flags or paths choose the diff.
   const choosesDiff =
     opts.patch !== undefined ||
@@ -235,6 +241,7 @@ async function startTui() {
     edit: editCmd,
     tabSize: opts.tabSize,
     poll: opts.poll,
+    rawComments: !!opts.rawComments,
   }).catch((err: Error) => fail(err.message))
 }
 
@@ -268,7 +275,9 @@ function requireCheckoutRoot(): string {
 }
 
 async function startBrowser() {
-  if (program.getOptionValueSource('editCmd') === 'cli') fail('--edit-cmd needs --tui')
+  const tuiOnly = fromCli({ editCmd: '--edit-cmd', rawComments: '--raw-comments' })
+  if (tuiOnly.length)
+    fail(`${tuiOnly.join(' and ')} ${tuiOnly.length > 1 ? 'need' : 'needs'} --tui`)
   if (send && !LOOPBACK.has(hostname === '::1' ? '[::1]' : hostname)) {
     fail(
       `--send runs a command on request from the page, so it needs a loopback\n` +

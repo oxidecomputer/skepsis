@@ -61,13 +61,32 @@ const WRAP_COLUMNS = 4
 export const wrapAt = (text: string, cols: number) =>
   cols < WRAP_COLUMNS ? [0] : breaks(text, cols)
 
-/** Computes the wrapped height in screen rows of `row` at `width`. */
-export function measure(patch: Patch, row: Row, width: number, split: boolean): number {
+/** Returns `review` if it applies to `l`, a line on the new side. */
+const reviewOn = (review: ReviewLine | undefined, l: Line | undefined) =>
+  l && l.kind !== 'del' && l.new > 0 ? review : undefined
+
+/** Minimum width of a `<review>` box. Narrower panels draw each line as it is in the file. */
+const BOX_COLUMNS = 10
+
+/** Computes the wrapped height in screen rows of `row` at `width`, where `review` is the role of
+ * its line in a `<review>` box, if it draws as one. */
+export function measure(
+  patch: Patch,
+  row: Row,
+  width: number,
+  split: boolean,
+  review?: ReviewLine,
+): number {
   if (row.kind !== 'line') return lineCount(headerText(patch, row), width - 1)
   const boxes = panelBoxes(width, split)
   const text = (p: 0 | 1) => {
     const cols = boxes[p]!.w - gutterWidth(patch, split)
-    return cols < WRAP_COLUMNS ? 1 : lineCount(panelText(patch, row, p), cols)
+    if (cols < WRAP_COLUMNS) return 1
+    // Match drawReviewBox, which draws each tag line as one border row and wraps the body inside it.
+    const r = reviewOn(review, p ? row.right : row.left)
+    if (r && cols - 1 >= BOX_COLUMNS)
+      return r.kind === 'body' ? lineCount(r.text, cols - 5) : 1
+    return lineCount(panelText(patch, row, p), cols)
   }
   return split ? Math.max(text(0), text(1)) : text(0)
 }
@@ -194,7 +213,7 @@ export function drawRow(
   panelBoxes(d.width, d.split).forEach((box, i) => {
     const p = i as 0 | 1
     const l = p ? row.right : row.left
-    const isReview = Boolean(d.review && l && l.kind !== 'del' && l.new > 0)
+    const isReview = Boolean(reviewOn(d.review, l))
     const lineColor = isReview ? colors.bg : l ? lineBg(l.kind) : colors.bg
     // A selected line blends 75% toward selectBg so it stands out clearly on red/green lines too.
     const bg = !d.selected
@@ -211,7 +230,7 @@ export function drawRow(
     if (!l) return
     const bx = x + g.length
     const bw = box.w - g.length - 1
-    if (isReview && d.review && bw >= 10) {
+    if (isReview && d.review && bw >= BOX_COLUMNS) {
       drawReviewBox(grid, bx, y, bw, d.review, sub, Boolean(d.canResolve), d.selected)
       return
     }

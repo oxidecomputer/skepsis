@@ -79,6 +79,7 @@ export async function runPty(
     {
       env: {
         ...process.env,
+        SKEPSIS_RAW_COMMENTS: undefined,
         HOME: ptyHome(),
         TERM: 'xterm-256color',
         COLORTERM: 'truecolor',

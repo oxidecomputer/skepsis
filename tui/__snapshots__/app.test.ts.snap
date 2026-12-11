@@ -76,17 +76,17 @@ exports[`cuts a long error at five lines, and gives the message of a send that t
 exports[`help lists the keys over the dimmed diff, and a key closes it 1`] = `
 "▌src/lib.rs                                                                    ┃
  @@ -1,4 +1,4 @@                                                               ┃
-    1    1  fn one() {                                                         ┃
-    2      ╭─ Keys ────────────────────────────────────────────────╮           ┃
-         2 │ j k, J K, n p      next/prev line, hunk, file         │           ┃
-    3    3 │ d u, space pgup    half-page, full-page down or up    │           ┃
- @@ -10,3 +│ gg G               top or bottom                      │           ┃
-   10   10 │ v, V               mark file, hunk viewed             │           ┃
-        11 │ tab, e, E          fold hunk, file, all files         │           ┃
-   11   12 │ s                  toggle side-by-side                │           ┃
-           │ b, ctrl-p          files panel, go to file            │           ┃
- README.md │ /, n N, esc        search, next/prev match, clear     │           ┃
- @@ -1,2 +1│ c                  comment on lines or selected text  │           ┃
+    1    1 ╭─ Keys ────────────────────────────────────────────────╮           ┃
+    2      │ j k, J K, n p      next/prev line, hunk, file         │           ┃
+         2 │ d u, space pgup    half-page, full-page down or up    │           ┃
+    3    3 │ gg G               top or bottom                      │           ┃
+ @@ -10,3 +│ v, V               mark file, hunk viewed             │           ┃
+   10   10 │ tab, e, E          fold hunk, file, all files         │           ┃
+        11 │ s                  toggle side-by-side                │           ┃
+   11   12 │ b, ctrl-p          files panel, go to file            │           ┃
+           │ /, n N, esc        search, next/prev match, clear     │           ┃
+ README.md │ c                  comment on lines or selected text  │           ┃
+ @@ -1,2 +1│ C                  toggle raw <review> comment lines  │           ┃
     1    1 │ R                  resolve <review> comment at cursor │           ┃
     2      │ o                  edit file at cursor line           │           ┃
          2 │ r                  refresh diff                       │           ┃
