@@ -22,6 +22,7 @@ import { drawHelp, FileList, helpRect, Picker } from './panels.ts'
 import type { FileDiff, Patch } from './patch.ts'
 import type { WriteCommentInput } from './payload.ts'
 import { isImage } from './rows.ts'
+import { TextArea } from './textarea.ts'
 import { colors, setTheme, style, theme, themeFor, type ThemeName } from './theme.ts'
 import { View } from './view.ts'
 import { stringWidth } from './width.ts'
@@ -40,6 +41,9 @@ export interface Effects {
     line: number,
     expectedLines?: string[],
   ) => Promise<string | undefined>
+  /** Opens `file` at `line` in the user's editor and waits for it to exit. Resolves to an error
+   * message on failure, or undefined on success. */
+  edit(file: string, line: number): Promise<string | undefined>
   /** Preloads the working-copy comment module while the user types. */
   preloadComment?: () => void
   /** Schedules a redraw after an asynchronous state change (such as comment delivery). */
@@ -147,6 +151,7 @@ export class App {
   busy: Promise<unknown> = Promise.resolve()
   #press?: Press
   #marking: Promise<void> = Promise.resolve()
+  #editing = false
   /** Reloaded patch deferred until the file picker closes. */
   #waiting?: { patch: Patch; marks?: PatchMarks; generated?: string[] }
   /** Floating change-notice lines shown until refreshed with `r` or reverted on disk. */
@@ -217,7 +222,10 @@ export class App {
     if (this.picker) return this.#pickerKey(k)
     const v = this.view
     const busy = v.editor || v.prompt || v.pending
-    if (!busy && k === 'c' && selection?.region.source) return this.#commentOn(selection)
+    if (!busy && k === 'c' && selection?.region.source) {
+      v.note = ''
+      return this.#commentOn(selection)
+    }
     if (!busy && this.focus === 'files' && this.#filesKey(k)) return
     const wasEditing = !!v.editor
     const out = v.key(k)
@@ -230,6 +238,7 @@ export class App {
       .with('send', () => this.#later(this.#send()))
       .with('write', () => this.#later(this.#writeComment()))
       .with('resolve', () => this.#later(this.#resolve()))
+      .with('edit', () => this.#later(this.#edit()))
       .with('copy', () => this.#copy(v.copyText()))
       .with('files', () => this.#toggleFiles())
       .with('picker', () => this.#openPicker())
@@ -312,7 +321,7 @@ export class App {
     this.themeSetting = next === themeFor('system', this.terminalTheme) ? 'system' : next
     this.showTheme()
     const v = this.view
-    v.message = `${next} theme`
+    v.note = `${next} theme`
     this.#later(
       this.effects.saveTheme(this.themeSetting).catch((err: Error) => {
         v.error = `The theme couldn't be saved: ${err.message}`
@@ -399,11 +408,11 @@ export class App {
     e.submitting = undefined
     if (v.editor !== e) {
       if (error) v.error = `send failed: ${error.split('\n')[0]}`
-      else v.message = `sent: ${sent}`
+      else v.note = `sent: ${sent}`
     } else if (error) v.sendFailed(error)
     else {
       v.closeEditor()
-      v.message = `sent: ${sent}`
+      v.note = `sent: ${sent}`
     }
     this.effects.redraw()
   }
@@ -426,11 +435,11 @@ export class App {
     e.submitting = undefined
     if (v.editor !== e) {
       if (error) v.error = `comment failed: ${error.split('\n')[0]}`
-      else v.message = `commented: ${written!.file}:${written!.line}`
+      else v.note = `commented: ${written!.file}:${written!.line}`
     } else if (error) v.sendFailed(error)
     else {
       v.closeEditor()
-      v.message = `commented: ${written!.file}:${written!.line}`
+      v.note = `commented: ${written!.file}:${written!.line}`
       await this.effects.refresh().catch(() => {})
       v.jumpToReviewLine(written!.file, written!.line + 1)
     }
@@ -452,12 +461,36 @@ export class App {
       )
       if (error) v.error = error.split('\n')[0]!
       else {
-        v.message = `resolved: ${target.file}:${target.line}`
+        v.note = `resolved: ${target.file}:${target.line}`
         await this.effects.refresh().catch(() => {})
       }
     } catch (err) {
       v.error = (err instanceof Error ? err.message : String(err)).split('\n')[0]!
     }
+    this.effects.redraw()
+  }
+
+  /** Opens the cursor's file and line in the editor, then runs the diff again to show the edits. */
+  async #edit() {
+    if (this.#editing) return
+    const v = this.view
+    const target = v.editTarget()
+    if (typeof target === 'string') {
+      v.message = target
+      return this.effects.redraw()
+    }
+    this.#editing = true
+    try {
+      const error = await this.effects.edit(target.file, target.line)
+      if (error) v.error = error.split('\n')[0]!
+    } catch (err) {
+      v.error = (err instanceof Error ? err.message : String(err)).split('\n')[0]!
+    } finally {
+      this.#editing = false
+    }
+    // Redraw as soon as the editor exits, since running the diff takes a moment.
+    this.effects.redraw()
+    await this.effects.refresh().catch(() => {})
     this.effects.redraw()
   }
 
@@ -503,7 +536,7 @@ export class App {
   #copy(text: string) {
     this.effects.copy(text)
     const n = text.split('\n').length
-    this.view.message = `copied ${n} line${n > 1 ? 's' : ''}`
+    this.view.note = `copied ${n} line${n > 1 ? 's' : ''}`
   }
 
   // Mouse
@@ -694,14 +727,24 @@ export class App {
     }
   }
 
-  /** Draws the floating on-disk change notice at the bottom-right of the diff, moving it to the
-   * top-right when the cursor occupies the bottom rows. */
+  /** Draws the view's message or error, or else the on-disk change notice, in a box floating at the
+   * bottom-right of the diff. The box moves to the top-right when the cursor occupies the bottom
+   * rows. */
   #drawNotice(grid: Grid, diff: Rect) {
-    if (!this.notice) return
-    const most = Math.max(1, Math.min(this.notice.length, diff.h - 3))
-    const lines = this.notice.slice(0, most)
-    if (this.notice.length > most)
-      lines[most - 1] = `and ${this.notice.length - most + 1} more`
+    const { error, message } = this.view
+    // A message is one piece of text wrapped to the box. The notice is a heading and a list.
+    const said = error || message
+    const text = new TextArea()
+    text.insert(said)
+    const all = said
+      ? text
+          .rows(diff.w - 6)
+          .map(([from, to]) => text.chars.slice(from, to).join('').trimEnd())
+      : this.notice
+    if (!all) return
+    const most = Math.max(1, Math.min(all.length, diff.h - 3))
+    const lines = all.slice(0, most)
+    if (all.length > most) lines[most - 1] = `and ${all.length - most + 1} more`
     const w = Math.min(diff.w - 2, Math.max(...lines.map(stringWidth)) + 4)
     const h = lines.length + 2
     const cursor = this.view.shown.findIndex((at) => at?.row === this.view.screen.cursor)
@@ -715,7 +758,11 @@ export class App {
         r.x + 2,
         r.y + 1 + i,
         l,
-        style(i ? colors.fg : colors.fileFg, colors.hunkBg, i ? 0 : BOLD),
+        style(
+          error ? colors.error : said || !i ? colors.fileFg : colors.fg,
+          colors.hunkBg,
+          said || !i ? BOLD : 0,
+        ),
         r.x + r.w - 2,
       ),
     )
@@ -727,10 +774,10 @@ export class App {
     const st = style(colors.statusFg, colors.statusBg)
     // oxlint-disable-next-line no-array-fill-with-reference-type -- Grid#fill, not Array#fill
     grid.fill({ x: 0, y, w: this.width, h: 1 }, st)
-    // Right-align transient messages, truncating trailing metadata first and the message second so
-    // active search hints stay visible.
+    // Right-align the note, truncating trailing metadata first and the note second so active search
+    // hints stay visible.
     const [at, find, rest] = v.status()
-    const message = v.error || v.message
+    const message = v.note
     const x = Math.max(
       find ? stringWidth(at + find) + 2 : 1,
       this.width - stringWidth(message) - 1,
@@ -743,13 +790,6 @@ export class App {
     col = grid.print(col, y, find, bright, stop)
     grid.print(col, y, rest, st, stop)
     if (typed && typed < stop) grid.cursor(typed, y, style(colors.statusBg, colors.fg))
-    if (message)
-      grid.print(
-        x,
-        y,
-        message,
-        v.error ? style(colors.error, colors.statusBg) : bright,
-        this.width - 1,
-      )
+    if (message) grid.print(x, y, message, bright, this.width - 1)
   }
 }

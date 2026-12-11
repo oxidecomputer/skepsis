@@ -9,7 +9,7 @@
 // Terminal I/O: puts /dev/tty in raw mode while stdin supplies the patch, manages alternate screen,
 // mouse, and paste modes, probes background color, kitty keyboard/graphics protocols, and cell
 // size, writes incremental frames inside synchronized updates, and restores terminal state on exit.
-import { openSync, writeSync } from 'node:fs'
+import { closeSync, openSync, writeSync } from 'node:fs'
 import tty from 'node:tty'
 import { match } from 'ts-pattern'
 import { sgr, type Grid } from './grid.ts'
@@ -17,7 +17,8 @@ import { InputParser, type Input } from './input.ts'
 import { themeOf, type ThemeName } from './theme.ts'
 
 const ENTER = '\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h'
-const LEAVE = '\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l'
+const MODES_OFF = '\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l'
+const LEAVE = MODES_OFF + '\x1b[?25h\x1b[?1049l'
 /** Queries kitty keyboard flags, kitty graphics support, cell size, and DA1. Every terminal answers
  * DA1, so receiving it first means earlier queries are unsupported. */
 export const QUERIES = '\x1b[?u\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[16t\x1b[c'
@@ -80,6 +81,7 @@ export class Terminal {
   background?: ThemeName
   #last?: Grid
   #on = false
+  #suspends = 0
   #parser = new InputParser()
   #onInput?: (events: Input[]) => void
   /** Count of DA1 replies received: 1 ends the background probe, 2 ends capability probes. */
@@ -114,7 +116,9 @@ export class Terminal {
     this.input.on('end', quit(129))
     this.input.on('error', quit(129))
     process.on('SIGHUP', quit(129))
-    process.on('SIGINT', quit(130))
+    process.on('SIGINT', () => {
+      if (!this.#suspends) quit(130)()
+    })
     process.on('SIGTERM', quit(143))
     process.on('exit', () => this.restore())
     process.on('uncaughtException', (e) => {
@@ -196,6 +200,32 @@ export class Terminal {
   /** Clears the cached frame so the next draw redraws the entire screen. */
   invalidate() {
     this.#last = undefined
+  }
+
+  /** Turns off mouse and paste reporting, kitty keys, and raw mode, calls `run` with a blocking
+   * descriptor for the terminal, then puts the terminal back as `start` left it. The next draw
+   * redraws the entire screen. The alternate screen stays up with the last frame on it, so there is
+   * no flash of the normal screen while an editor starts. */
+  suspend<T>(run: (fd: number) => T): T {
+    // A fresh descriptor, since libuv can leave the one it reads non-blocking, which breaks a
+    // child that expects blocking reads.
+    const fd = openSync('/dev/tty', 'r+')
+    writeAll((this.kittyKeys ? KITTY_KEYS_OFF : '') + MODES_OFF)
+    this.input.setRawMode(false)
+    this.#suspends++
+    try {
+      return run(fd)
+    } finally {
+      closeSync(fd)
+      // An editor leaves the alternate screen when it exits, so enter it again.
+      writeAll(ENTER + (this.kittyKeys ? KITTY_KEYS_ON : ''))
+      this.input.setRawMode(true)
+      this.#last = undefined
+      // While the child runs in cooked mode, ctrl-c sends SIGINT to the whole foreground process
+      // group. Libuv only drains the signal pipe in the next poll phase after run() returns, so
+      // keep ignoring SIGINT until after that poll turn.
+      setImmediate(() => setImmediate(() => this.#suspends--))
+    }
   }
 
   /** Leaves the alternate screen, disables mouse/paste reporting and raw mode, and optionally

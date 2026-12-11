@@ -50,6 +50,7 @@ export type Outcome =
   | 'send'
   | 'write'
   | 'resolve'
+  | 'edit'
   | 'files'
   | 'picker'
   | 'help'
@@ -103,8 +104,10 @@ export class View {
   /** Whether working-copy `<review>` comments can be written/resolved (diff ends at working copy
    * and is not an interdiff). */
   canWrite: boolean
-  /** Transient status-row message, and an error rendered in the error color. Both clear on the next
-   * keypress. */
+  /** Confirmation of what a key did, shown at the right of the status row. */
+  note = ''
+  /** Why a key did nothing, and a failure. Each floats over the diff, the error in the error color.
+   * All three clear on the next keypress. */
   message = ''
   error = ''
   /** First key of an in-progress two-key sequence such as `gg`. */
@@ -540,6 +543,27 @@ export class View {
     return { file: this.patch.files[row.file]!.path, line: block.line, lines: block.lines }
   }
 
+  /** Returns the file and new-side line to open in an editor for the cursor's row, or a message
+   * saying why there is none. A deleted line uses the nearest new-side line in its hunk, the
+   * following one if any. A hunk header uses its first new-side line; other rows without a line
+   * use 1. */
+  editTarget(): { file: string; line: number } | string {
+    if (!this.canWrite) return "Can't edit: diff doesn't end at the working copy"
+    const row = this.cursorRow
+    const f = this.patch.files[row.file]
+    if (!f) return 'Nothing to edit: the diff is empty'
+    if (f.deleted) return "Can't edit: the file is deleted"
+    const lines = this.patch.hunks[row.hunk]?.lines ?? []
+    // A hunk header has no line of its own, so the search starts at the hunk's first line.
+    const own = row.left ?? row.right
+    const at = own ? lines.indexOf(own) : 0
+    const near =
+      lineOn(row, 'new') ??
+      lines.slice(at).find((l) => l.new) ??
+      lines.slice(0, at).findLast((l) => l.new)
+    return { file: f.path, line: near?.new || 1 }
+  }
+
   // Viewed marks
 
   /** Applies `marks`, folding newly viewed files/hunks and unfolding any that were marked in `was`
@@ -712,6 +736,7 @@ export class View {
 
   /** Handles a key name produced by input.ts and returns any app-level action. */
   key(k: string): Outcome {
+    this.note = ''
     this.message = ''
     this.error = ''
     if (this.editor) return this.#editorKey(k)
@@ -799,6 +824,8 @@ export class View {
         return 'refresh'
       case 'R':
         return 'resolve'
+      case 'o':
+        return 'edit'
       case 't':
         return 'theme'
       case 'v':

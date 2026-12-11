@@ -115,10 +115,10 @@ it('a search shows its query, count, and keys at the left of the status row', as
   expect(status()).toBe(
     ' skepsis 10/22  ·  /thi  1 of 2 · n N next, previous · esc end  ·  src/lib.rs:12',
   )
-  // Transient messages truncate the file path and then themselves, preserving the search bar.
-  await run.type('c')
+  // A note truncates the file path and then itself, preserving the search bar.
+  await run.type('y')
   expect(status()).toBe(
-    " skepsis 10/22  ·  /thi  1 of 2 · n N next, previous · esc end  Can't comment:",
+    ' skepsis 10/22  ·  /thi  1 of 2 · n N next, previous · esc end    copied 1 line',
   )
   await run.type('/zzz<enter>')
   expect(status()).toMatch(/^ skepsis 10\/22 {2}· {2}\/zzz {2}no matches · n N/)
@@ -205,7 +205,9 @@ it('the comment box wraps, adds lines, undoes, and sends JSON', async () => {
 })
 
 it('the comment box needs --send, and esc cancels it', async () => {
-  expect((await shown(basic, 'jc')).split('\n').at(-1)).toMatchSnapshot()
+  expect(await shown(basic, 'jc')).toContain(
+    "Can't comment: pass --send <command> or diff the working copy",
+  )
   const run = await open(basic, { send: true })
   await run.type('jjchello<esc>')
   expect(run.sent).toStrictEqual([])
@@ -227,13 +229,13 @@ it('a failed send shows why in the comment box, which keeps the comment', async 
   expect(run.sent.length).toBe(2)
 })
 
-it('draws a message at the right of the status row, and only an error in the error color', async () => {
+it('draws a note at the right of the status row, and floats a refusal or an error over the diff', async () => {
   const run = await open(basic, { send: true, height: 14 })
   await run.type('jjchello<enter>')
-  /** Returns the foreground color of the first character of `text` on the status row. */
+  /** Returns the foreground color of the first character of `text` on its row. */
   const fgOf = (text: string) => {
     const grid = run.app.draw()
-    const y = grid.height - 1
+    const y = grid.lines().findIndex((l) => l.includes(text))
     return grid.fg[y * grid.width + grid.lines()[y]!.indexOf(text)]
   }
   expect(run.screen().split('\n').at(-1)).toMatch(
@@ -242,8 +244,15 @@ it('draws a message at the right of the status row, and only an error in the err
   expect([fgOf('skepsis'), fgOf('sent:')]).toStrictEqual([colors.statusFg, colors.fg])
   run.refresh = () => Promise.reject(new Error('jj: no repository here\nmore'))
   await run.type('r')
-  expect(run.screen().split('\n').at(-1)).toMatch(/ jj: no repository here$/)
-  expect([fgOf('skepsis'), fgOf('jj:')]).toStrictEqual([colors.statusFg, colors.error])
+  // An error is in a box over the diff, in the error color, and not on the status row.
+  const rows = run.screen().split('\n')
+  expect(rows.at(-1)).not.toContain('jj:')
+  expect(rows.slice(0, -1).some((l) => l.includes('│ jj: no repository here │'))).toBe(true)
+  expect(fgOf('jj:')).toBe(colors.error)
+  // A refusal is in the same box, in the box's own color.
+  await run.type('ggR')
+  expect(run.screen().split('\n').at(-1)).not.toContain("Can't resolve")
+  expect(fgOf("Can't resolve")).toBe(colors.fileFg)
 })
 
 it('cuts a long error at five lines, and gives the message of a send that throws', async () => {
@@ -757,6 +766,69 @@ it('R resolves a <review> comment block from its open tag, body, or close tag', 
   const ro = await open(withReview, { write: false })
   expect(ro.screen()).toContain('╭─ Comment ')
   expect(ro.screen()).not.toContain('R resolve')
+})
+
+it('o edits the cursor line on the new side, and runs the diff again', async () => {
+  let refreshed = 0
+  const run = await open(basic, { write: true })
+  run.refresh = async () => {
+    refreshed++
+    return undefined
+  }
+  // The file header, then ` fn one() {`, `-    1`, and `+    2`.
+  await run.type('ojjojojo')
+  expect(run.edited).toEqual([
+    { file: 'src/lib.rs', line: 1 },
+    { file: 'src/lib.rs', line: 1 },
+    { file: 'src/lib.rs', line: 2 },
+    { file: 'src/lib.rs', line: 2 },
+  ])
+  expect(refreshed).toBe(4)
+  // A deleted line at the end of its hunk opens at the line before it.
+  const last = await open(
+    'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,2 @@\n a\n b\n-c\n',
+    { write: true },
+  )
+  await last.type('jjjjo')
+  expect(last.edited).toEqual([{ file: 'a.txt', line: 2 }])
+  // A hunk header opens at the hunk's first new-side line, not line 1.
+  const offset = await open(
+    'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -10,2 +20,2 @@\n-old\n+new\n ctx\n',
+    { write: true },
+  )
+  await offset.type('jo')
+  expect(offset.edited).toEqual([{ file: 'a.txt', line: 20 }])
+})
+
+it('ignores a second o pressed while an edit is still running', async () => {
+  const run = await open(basic, { write: true })
+  const pending = Promise.withResolvers<string | undefined>()
+  let calls = 0
+  run.app.effects.edit = async (path, line) => {
+    calls++
+    run.edited.push({ file: path, line })
+    return pending.promise
+  }
+  run.app.input({ type: 'key', name: 'o' })
+  run.app.input({ type: 'key', name: 'o' })
+  pending.resolve(undefined)
+  await run.app.busy
+  expect(calls).toBe(1)
+  expect(run.edited).toEqual([{ file: 'src/lib.rs', line: 1 }])
+})
+
+it("o doesn't edit a deleted file, or a diff that doesn't end at the working copy", async () => {
+  const deleted = await open(
+    'diff --git a/a.txt b/a.txt\ndeleted file mode 100644\n--- a/a.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n',
+    { write: true },
+  )
+  await deleted.type('jo')
+  expect(deleted.edited).toEqual([])
+  expect(deleted.app.view.message).toBe("Can't edit: the file is deleted")
+  const run = await open(basic)
+  await run.type('jjo')
+  expect(run.edited).toEqual([])
+  expect(run.app.view.message).toBe("Can't edit: diff doesn't end at the working copy")
 })
 
 it('showGenerated folds and labels generated files without re-folding manually opened ones', async () => {

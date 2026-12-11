@@ -61,6 +61,8 @@ export interface Run {
   sent: object[]
   written: WriteCommentInput[]
   removed: { file: string; line: number }[]
+  /** Files and lines opened in the editor. */
+  edited: { file: string; line: number }[]
   preloaded: number
   copied: string[]
   /** Count of asynchronous redraws requested outside input handling. */
@@ -95,6 +97,7 @@ export async function open(
     sent: [],
     written: [],
     removed: [],
+    edited: [],
     preloaded: 0,
     copied: [],
     redraws: 0,
@@ -130,6 +133,10 @@ export async function open(
       removeComment: async (file, line) => {
         run.removed.push({ file, line })
         return opts.remove ? opts.remove(file, line) : undefined
+      },
+      edit: async (file, line) => {
+        run.edited.push({ file, line })
+        return undefined
       },
       redraw: () => void run.redraws++,
       refresh: async () => run.refresh?.(),

@@ -23,6 +23,8 @@ export interface TuiOptions {
   cwd: string
   /** --send */
   send: string | null
+  /** --edit-cmd, or the default editor command */
+  edit: string
   /** --tab-size */
   tabSize: number
   /** Poll for changes when the diff ends at the working copy or is a patch file (disabled by
