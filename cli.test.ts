@@ -213,3 +213,13 @@ describe('--patch', () => {
     })
   })
 })
+
+describe('--edit-cmd', () => {
+  it('fails without --tui, while SKEPSIS_EDIT is ignored in browser mode', async () => {
+    const { code, stderr } = await runCli(['--edit-cmd', 'nvim'], repo)
+    expect(code).toBe(1)
+    expect(stderr).toContain('--edit-cmd needs --tui')
+    const data = await fetchDiff(['-r', '@'], { ...process.env, SKEPSIS_EDIT: 'nvim' })
+    expect(data.patch).toContain('+d')
+  })
+})

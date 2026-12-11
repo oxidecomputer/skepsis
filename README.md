@@ -176,6 +176,17 @@ show`, or `jj interdiff` (on Linux, or macOS with Node 26+), skepsis inspects
 its parent process so `r`, polling, and `--send` metadata work just like
 standalone mode and the web UI.
 
+When the diff ends at the working copy, `o` opens the file at the cursor's line
+in your editor, in the same terminal. When the editor exits, skepsis runs the
+diff again. By default it runs `$VISUAL` or `$EDITOR` (or `vi`) with
+`+<line> <file>`, which vim, nano, emacs, and Helix accept. To run something
+else, pass `--edit-cmd <command>` (or set `SKEPSIS_EDIT` in the environment).
+skepsis runs it with `sh -c`, with the file's absolute path as `$1` and the line
+as `$2` (or appends `+"$2" "$1"` if `$1` is omitted), e.g.
+`SKEPSIS_EDIT=nvim` or `SKEPSIS_EDIT='code --wait -g "$1:$2"'`. A command that
+opens the file somewhere else, such as a pane in another terminal, can exit
+right away. Passing `--edit-cmd` without `--tui` is an error.
+
 Browser-only flags (`--host`, `--port`, `--no-open`, `--open-cmd`,
 `--split-mode`, and `--dev`) can't be combined with `--tui`. See
 [Optional: TUI mode as diff pager](#optional-tui-mode-as-diff-pager) above for

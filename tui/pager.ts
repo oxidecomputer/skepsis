@@ -8,6 +8,7 @@
 
 // TUI pager lifecycle: enters raw mode, loads the patch (from stdin or VCS), then runs the
 // full-screen interactive loop until `q` or `Q`.
+import { join } from 'node:path'
 import type * as CommentLib from '../core/comment.ts'
 import { commentsAllowed } from '../core/diffSource.ts'
 import { isLockfile } from '../core/generated.ts'
@@ -21,7 +22,7 @@ import type { TuiOptions } from './main.ts'
 import { parseDisplayPatch } from './payload.ts'
 import { Terminal } from './term.ts'
 
-const { spawn } = process.getBuiltinModule('node:child_process')
+const { spawn, spawnSync } = process.getBuiltinModule('node:child_process')
 
 /** Polling interval in ms for diffs ending at the working copy. SKEPSIS_POLL_MS overrides it for
  * tests. */
@@ -119,6 +120,19 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
         ])
         await removeComment(repoRoot(cwd), file, line, expectedLines)
         return undefined
+      },
+      edit: async (file, line) => {
+        const path = join((await import('./wholeFile.ts')).repoRoot(cwd), file)
+        // spawnSync blocks the event loop, so skepsis reads nothing from the terminal meanwhile.
+        const r = term.suspend((tty) =>
+          spawnSync('sh', ['-c', opts.edit, 'sh', path, String(line)], {
+            cwd,
+            stdio: [tty, 'inherit', 'inherit'],
+          }),
+        )
+        if (r.error) return `Couldn't run the edit command: ${r.error.message}`
+        if (r.signal) return `The edit command was killed (${r.signal})`
+        return r.status ? `The edit command exited with ${r.status}` : undefined
       },
       redraw: () => redraw?.(),
       refresh: async () => {

@@ -14,7 +14,7 @@ import { isatty } from 'node:tty'
 import { promisify } from 'node:util'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
-import { urlOpenCommand } from './core/openCommand.ts'
+import { editCommand, urlOpenCommand } from './core/openCommand.ts'
 import {
   DEFAULT_SPLIT_MODE,
   DEFAULT_TAB_SIZE,
@@ -97,6 +97,14 @@ const program = new Command()
       'add a Send button that pipes the comment to this shell command',
     ).env('SKEPSIS_SEND'),
   )
+  .addOption(
+    new Option(
+      '--edit-cmd <command>',
+      'shell command that o in the TUI runs to edit a file',
+    )
+      .env('SKEPSIS_EDIT')
+      .default('', '$VISUAL or $EDITOR, else vi'),
+  )
   .argument('[files...]', 'Limit diff to these paths (passed through to jj/git)')
   .addHelpText(
     'after',
@@ -114,7 +122,12 @@ const program = new Command()
       'directory, with the comment as one JSON object on stdin (its `prompt`\n' +
       'field has it all as plain text). Exit 0 means delivered; anything else,\n' +
       'or taking over 10 s, is an error, and stderr is shown.\n' +
-      'See the README for the fields and recipes.',
+      'See the README for the fields and recipes.\n\n' +
+      'With --tui, when the diff ends at the working copy, o runs the --edit-cmd\n' +
+      'command in the terminal as `sh -c <command> sh <path> <line>`, so $1 is the\n' +
+      'absolute path of the file at the cursor and $2 is the line (if $1 is omitted,\n' +
+      '`+"$2" "$1"` is appended). skepsis waits for it to exit, then runs the diff\n' +
+      'again.',
   )
   .parse()
 
@@ -126,9 +139,10 @@ function fail(message: string): never {
 }
 
 const hostname = opts.host
-// An empty --open-cmd means the system opener. An empty --send turns sending
-// off.
+// An empty --open-cmd means the system opener, and an empty --edit-cmd the
+// user's editor. An empty --send turns sending off.
 const openCmd = opts.openCmd || null
+const editCmd = editCommand(opts.editCmd || null)
 const send = opts.send || null
 const cwd = process.cwd()
 const files = program.processedArgs[0]
@@ -218,6 +232,7 @@ async function startTui() {
     pager,
     cwd,
     send,
+    edit: editCmd,
     tabSize: opts.tabSize,
     poll: opts.poll,
   }).catch((err: Error) => fail(err.message))
@@ -253,6 +268,7 @@ function requireCheckoutRoot(): string {
 }
 
 async function startBrowser() {
+  if (program.getOptionValueSource('editCmd') === 'cli') fail('--edit-cmd needs --tui')
   if (send && !LOOPBACK.has(hostname === '::1' ? '[::1]' : hostname)) {
     fail(
       `--send runs a command on request from the page, so it needs a loopback\n` +

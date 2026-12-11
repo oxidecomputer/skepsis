@@ -201,6 +201,7 @@ export const keyHelp: [string, string][] = [
   ['/, n N, esc', 'search, next/prev match, clear'],
   ['c', 'comment on lines or selected text'],
   ['R', 'resolve <review> comment at cursor'],
+  ['o', 'edit file at cursor line'],
   ['r', 'refresh diff'],
   ['x then j k, drag', 'select lines, drag text to copy'],
   ['y', 'copy selected or current line'],
