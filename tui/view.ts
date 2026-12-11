@@ -97,6 +97,9 @@ export class View {
   /** User-selected layout mode: `auto` follows the width, or `s` pins `split` or `unified`. `split`
    * holds the active state. */
   layout: 'auto' | 'split' | 'unified' = 'auto'
+  /** Whether `<review>` blocks are drawn as they are in the file (`C`, `--raw-comments`, or
+   * `SKEPSIS_RAW_COMMENTS`) instead of as boxes. */
+  rawComments = false
   /** View size in cells: `width` with the scrollbar, and `height` without the status row. */
   width: number
   height: number
@@ -170,7 +173,7 @@ export class View {
       this.body,
       (row) =>
         this.#inlineLayout(row)?.height ??
-        measure(this.patch, row, this.textWidth, this.split),
+        measure(this.patch, row, this.textWidth, this.split, this.#reviewKind(row)),
     )
     if (folded.size)
       patch.hunks.forEach(
@@ -298,6 +301,15 @@ export class View {
     const split = !this.split
     this.layout = split === this.width >= SPLIT_WIDTH ? 'auto' : split ? 'split' : 'unified'
     this.#setSplit(split)
+  }
+
+  /** Draws `<review>` blocks as they are in the file if `on`, or else as boxes, keeping the cursor
+   * at the same screen line. */
+  showRawComments(on: boolean) {
+    this.rawComments = on
+    // A box wraps at a different width than the lines it replaces.
+    this.screen.resize(this.body, true)
+    if (this.editor) this.screen.fit(true)
   }
 
   #setSplit(split: boolean) {
@@ -804,6 +816,10 @@ export class View {
         return this.openEditor()
       case 's':
         return this.toggleSplit()
+      case 'C':
+        this.showRawComments(!this.rawComments)
+        this.note = this.rawComments ? 'raw comments' : 'comment boxes'
+        return
       case 'esc':
         if (selecting) s.anchor = undefined
         else this.search = undefined
@@ -1030,8 +1046,9 @@ export class View {
     )
   }
 
+  /** Returns the box role of `row`'s `<review>` line, or undefined when it draws as a plain line. */
   #reviewKind(row: Row) {
-    if (row.kind !== 'line') return undefined
+    if (this.rawComments || row.kind !== 'line') return undefined
     const l = row.right ?? row.left
     if (!l || l.kind === 'del' || l.new <= 0) return undefined
     return reviewLines(this.patch, row.hunk).get(l.new)

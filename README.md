@@ -165,7 +165,10 @@ File viewed marks (`v`) are shared with the web UI; `V` marks a single hunk.
 Comments (`c`) work on cursor lines, `x`-selected lines, or mouse-selected text:
 they write `<review>` blocks into the working copy (press `R` on a `<review>`
 block to resolve it), or send JSON to `--send`. When both are available, `Enter`
-sends and `Ctrl-S` writes to the file. When diffing the working copy, `r`
+sends and `Ctrl-S` writes to the file. The TUI draws each `<review>` block as
+a box. Press `C` to switch between the boxes and the raw lines as they are in
+the file. To start with raw lines, pass `--raw-comments` (or set
+`SKEPSIS_RAW_COMMENTS` in the environment). When diffing the working copy, `r`
 reloads the diff in place and background polling shows a notice when files
 change on disk (pass `--no-poll` to disable). As a pager for `jj diff`, `jj
 show`, or `jj interdiff` (on Linux, or macOS with Node 26+), skepsis inspects
