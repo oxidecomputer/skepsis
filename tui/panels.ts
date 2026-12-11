@@ -200,6 +200,7 @@ export const keyHelp: [string, string][] = [
   ['b, ctrl-p', 'files panel, go to file'],
   ['/, n N, esc', 'search, next/prev match, clear'],
   ['c', 'comment on lines or selected text'],
+  ['C', 'toggle raw <review> comment lines'],
   ['R', 'resolve <review> comment at cursor'],
   ['o', 'edit file at cursor line'],
   ['r', 'refresh diff'],

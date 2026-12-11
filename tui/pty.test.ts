@@ -634,6 +634,33 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     expect(r.raw.endsWith(LEAVE)).toBeTruthy()
   })
 
+  it('starts with raw <review> lines with --raw-comments as a pager, or SKEPSIS_RAW_COMMENTS', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skepsis-tui-raw-'))
+    const patch = join(dir, 'review.diff')
+    writeFileSync(
+      patch,
+      '--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,4 @@\n const a = 1\n+// <review>\n+// why?\n+// </review>\n',
+    )
+    const steps: Step[] = [
+      ['sleep', 1],
+      ['write', 'Q'],
+      ['wait', 3],
+    ]
+    const pager = await runPty(patch, steps, { cwd: dir, args: ['--raw-comments'] })
+    const standalone = await runPty('/dev/null', steps, {
+      cwd: dir,
+      args: ['--patch', 'review.diff'],
+      env: { SKEPSIS_RAW_COMMENTS: '1' },
+    })
+    for (const r of [pager, standalone]) {
+      expect(r.screen.join('\n')).toContain('+// <review>')
+      expect(r.screen.join('\n')).not.toContain('╭─ Comment')
+    }
+    // Without either, the block is a box.
+    const boxed = await runPty(patch, steps, { cwd: dir })
+    expect(boxed.screen.join('\n')).toContain('╭─ Comment')
+  })
+
   it('writes a working-copy <review> comment with c and resolves it with R', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'skepsis-tui-wc-'))
     const git = (...args: string[]) =>

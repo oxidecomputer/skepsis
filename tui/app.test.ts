@@ -22,6 +22,19 @@ import { colors } from './theme.ts'
 
 const basic = fixture('basic.patch')
 const unicode = fixture('unicode.patch')
+/** A comment, `why?`, in a `<review>` block on lines 2–4 of a.ts. */
+const withReview = [
+  'diff --git a/a.ts b/a.ts',
+  '--- a/a.ts',
+  '+++ b/a.ts',
+  '@@ -1,2 +1,5 @@',
+  ' const a = 1',
+  '+// <review>',
+  '+// why?',
+  '+// </review>',
+  ' const b = 2',
+  '',
+].join('\n')
 
 it('opens on the first file', async () => {
   expect(await shown(basic, '')).toMatchSnapshot()
@@ -731,18 +744,6 @@ it('with both --send and working-copy comments, Enter sends and ctrl-s writes', 
 })
 
 it('R resolves a <review> comment block from its open tag, body, or close tag', async () => {
-  const withReview = [
-    'diff --git a/a.ts b/a.ts',
-    '--- a/a.ts',
-    '+++ b/a.ts',
-    '@@ -1,2 +1,5 @@',
-    ' const a = 1',
-    '+// <review>',
-    '+// why?',
-    '+// </review>',
-    ' const b = 2',
-    '',
-  ].join('\n')
   const run = await open(withReview, { write: true })
   const screen = run.screen()
   expect(screen).toContain('╭─ Comment ')
@@ -766,6 +767,53 @@ it('R resolves a <review> comment block from its open tag, body, or close tag', 
   const ro = await open(withReview, { write: false })
   expect(ro.screen()).toContain('╭─ Comment ')
   expect(ro.screen()).not.toContain('R resolve')
+})
+
+it('C switches <review> blocks between boxes and raw lines, and R resolves either', async () => {
+  const run = await open(withReview, { write: true })
+  // Rows as in the R test above: the cursor goes to `// <review>`.
+  await run.type('jjjC')
+  const raw = run.screen()
+  expect(raw).toContain('// <review>')
+  expect(raw).toContain('// why?')
+  expect(raw).toContain('// </review>')
+  expect(raw).not.toContain('╭─ Comment')
+  expect(run.app.view.note).toBe('raw comments')
+  expect(run.app.view.screen.cursor).toBe(3)
+  await run.type('jR') // on `// why?`
+  expect(run.removed).toEqual([{ file: 'a.ts', line: 2 }])
+  await run.type('C')
+  expect(run.screen()).toContain('╭─ Comment ')
+  expect(run.app.view.note).toBe('comment boxes')
+  expect(run.app.view.screen.cursor).toBe(4)
+})
+
+it('starts with raw <review> lines when asked, and fits each box to its text', async () => {
+  const body = 'y'.repeat(32)
+  const long = withReview
+    .replace('// <review>', `// <review on="${'x'.repeat(40)}">`)
+    .replace('why?', `${body}?`)
+  const run = await open(long, { width: 50, rawComments: true })
+  const rows = () => run.screen().split('\n').slice(2, 8)
+  // The open tag wraps onto a second row as a plain line.
+  expect(rows()).toEqual([
+    expect.stringContaining('const a = 1'),
+    expect.stringContaining('// <review on="xxx'),
+    expect.stringMatching(/^ +x+">/),
+    expect.stringContaining(`// ${body}?`),
+    expect.stringContaining('// </review>'),
+    expect.stringContaining('const b = 2'),
+  ])
+  // As a box, it takes one row.
+  await run.type('C')
+  expect(rows()).toEqual([
+    expect.stringContaining('const a = 1'),
+    expect.stringContaining('╭─ Comment · "xxx'),
+    expect.stringContaining(`│ ${body} │`),
+    expect.stringContaining('│ ?'),
+    expect.stringContaining('╰─'),
+    expect.stringContaining('const b = 2'),
+  ])
 })
 
 it('o edits the cursor line on the new side, and runs the diff again', async () => {

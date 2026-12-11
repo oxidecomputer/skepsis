@@ -91,6 +91,8 @@ export async function open(
     graphics?: boolean
     /** Directory whose viewed marks to load, as the pager does. */
     marks?: string
+    /** Starts with `<review>` blocks drawn as raw lines, as `--raw-comments` does. */
+    rawComments?: boolean
   } = {},
 ): Promise<Run> {
   const run: Run = {
@@ -147,6 +149,7 @@ export async function open(
     !!opts.write,
   )
   if (opts.graphics) [run.app.graphics, run.app.cell] = [true, [8, 16]]
+  if (opts.rawComments) run.app.view.showRawComments(true)
   run.app.draw() // Match the pager, which draws an initial frame before reading input.
   if (opts.marks) run.app.view.showMarks(await PatchMarks.load(run.app.patch, opts.marks))
   return run

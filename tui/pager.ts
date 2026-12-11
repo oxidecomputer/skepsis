@@ -149,6 +149,7 @@ export async function run(opts: TuiOptions, mark: (name: string) => void) {
     commentsAllowed(source),
   )
   const view = app.view
+  view.showRawComments(opts.rawComments)
   /** Background whole-file highlighter, initialized after the first frame. */
   let upgrades: Upgrades | undefined
   // Read view.patch on each call, since `r` or a change on disk replaces the patch shown.

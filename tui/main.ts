@@ -27,6 +27,8 @@ export interface TuiOptions {
   edit: string
   /** --tab-size */
   tabSize: number
+  /** --raw-comments */
+  rawComments: boolean
   /** Poll for changes when the diff ends at the working copy or is a patch file (disabled by
    * --no-poll). */
   poll: boolean
