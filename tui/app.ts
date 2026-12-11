@@ -40,6 +40,9 @@ export interface Effects {
     line: number,
     expectedLines?: string[],
   ) => Promise<string | undefined>
+  /** Opens `file` at `line` in the user's editor and waits for it to exit. Resolves to an error
+   * message on failure, or undefined on success. */
+  edit(file: string, line: number): Promise<string | undefined>
   /** Preloads the working-copy comment module while the user types. */
   preloadComment?: () => void
   /** Schedules a redraw after an asynchronous state change (such as comment delivery). */
@@ -147,6 +150,7 @@ export class App {
   busy: Promise<unknown> = Promise.resolve()
   #press?: Press
   #marking: Promise<void> = Promise.resolve()
+  #editing = false
   /** Reloaded patch deferred until the file picker closes. */
   #waiting?: { patch: Patch; marks?: PatchMarks; generated?: string[] }
   /** Floating change-notice lines shown until refreshed with `r` or reverted on disk. */
@@ -230,6 +234,7 @@ export class App {
       .with('send', () => this.#later(this.#send()))
       .with('write', () => this.#later(this.#writeComment()))
       .with('resolve', () => this.#later(this.#resolve()))
+      .with('edit', () => this.#later(this.#edit()))
       .with('copy', () => this.#copy(v.copyText()))
       .with('files', () => this.#toggleFiles())
       .with('picker', () => this.#openPicker())
@@ -458,6 +463,30 @@ export class App {
     } catch (err) {
       v.error = (err instanceof Error ? err.message : String(err)).split('\n')[0]!
     }
+    this.effects.redraw()
+  }
+
+  /** Opens the cursor's file and line in the editor, then runs the diff again to show the edits. */
+  async #edit() {
+    if (this.#editing) return
+    const v = this.view
+    const target = v.editTarget()
+    if (typeof target === 'string') {
+      v.message = target
+      return this.effects.redraw()
+    }
+    this.#editing = true
+    try {
+      const error = await this.effects.edit(target.file, target.line)
+      if (error) v.error = error.split('\n')[0]!
+    } catch (err) {
+      v.error = (err instanceof Error ? err.message : String(err)).split('\n')[0]!
+    } finally {
+      this.#editing = false
+    }
+    // Redraw as soon as the editor exits, since running the diff takes a moment.
+    this.effects.redraw()
+    await this.effects.refresh().catch(() => {})
     this.effects.redraw()
   }
 

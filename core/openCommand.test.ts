@@ -7,7 +7,7 @@
  */
 
 import { expect, it } from 'vitest'
-import { urlOpenCommand } from './openCommand.ts'
+import { editCommand, urlOpenCommand } from './openCommand.ts'
 
 const URL = 'http://localhost:1234/#token=abc'
 
@@ -29,4 +29,15 @@ it('runs --open-cmd as-is when it already references $1 or ${1}', () => {
     cmd: 'sh',
     args: ['-c', braced, 'sh', URL],
   })
+})
+
+it('builds the edit command with a default, appends +$2 $1, or keeps explicit args', () => {
+  expect(editCommand(null)).toBe('${VISUAL:-${EDITOR:-vi}} +"$2" "$1"')
+  expect(editCommand('')).toBe('${VISUAL:-${EDITOR:-vi}} +"$2" "$1"')
+  expect(editCommand('nvim')).toBe('nvim +"$2" "$1"')
+  expect(editCommand('vim --clean')).toBe('vim --clean +"$2" "$1"')
+  expect(editCommand('code --wait -g "$1:$2"')).toBe('code --wait -g "$1:$2"')
+  expect(editCommand('zed "${1}:${2}"')).toBe('zed "${1}:${2}"')
+  expect(editCommand('my-edit "$@"')).toBe('my-edit "$@"')
+  expect(editCommand('my-edit $*')).toBe('my-edit $*')
 })

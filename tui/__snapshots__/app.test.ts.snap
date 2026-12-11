@@ -88,13 +88,13 @@ exports[`help lists the keys over the dimmed diff, and a key closes it 1`] = `
  README.md │ /, n N, esc        search, next/prev match, clear     │           ┃
  @@ -1,2 +1│ c                  comment on lines or selected text  │           ┃
     1    1 │ R                  resolve <review> comment at cursor │           ┃
-    2      │ r                  refresh diff                       │           ┃
-         2 │ x then j k, drag   select lines, drag text to copy    │           ┃
-           │ y                  copy selected or current line      │           ┃
- notes.txt │ t                  toggle light or dark theme         │           ┃
- @@ -0,0 +1│ ?, q, Q            help, quit, quit keeping screen    │           ┃
-         1 ╰─────────────────────────────────────── any key closes ╯           ┃
-         2 +second                                                             ┃
+    2      │ o                  edit file at cursor line           │           ┃
+         2 │ r                  refresh diff                       │           ┃
+           │ x then j k, drag   select lines, drag text to copy    │           ┃
+ notes.txt │ y                  copy selected or current line      │           ┃
+ @@ -0,0 +1│ t                  toggle light or dark theme         │           ┃
+         1 │ ?, q, Q            help, quit, quit keeping screen    │           ┃
+         2 ╰─────────────────────────────────────── any key closes ╯           ┃
          3 +third                                                              ┃
                                                                                ┃
  skepsis 1/22  ·  src/lib.rs"

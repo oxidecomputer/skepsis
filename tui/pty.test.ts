@@ -565,6 +565,75 @@ describe.skipIf(skip)('in a pseudo-terminal', { timeout: 30_000 }, () => {
     expect(Buffer.from(copied?.[1] ?? '', 'base64').toString()).toBe('文字符')
   })
 
+  it('o hands the terminal to the edit command, then shows the edited diff', async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'skepsis-tui-edit-')))
+    execFileSync('git', ['init', '-q', repo])
+    writeFileSync(join(repo, 'a.ts'), 'const a = 1\nconst b = 2\n')
+    execFileSync('git', ['add', 'a.ts'], { cwd: repo })
+    execFileSync(
+      'git',
+      ['-c', 'user.name=test', '-c', 'user.email=test@test', 'commit', '-qm', 'init'],
+      { cwd: repo },
+    )
+    writeFileSync(join(repo, 'a.ts'), 'const a = 1\nconst b = 3\n')
+    const args = join(repo, 'args')
+    // Reads a key from its stdin, which only the terminal can give it, then edits the file.
+    const command = `read key; echo "$1 $2 $key" > "${args}"; echo 'const c = 4' >> "$1"`
+    const r = await runPty(
+      '/dev/null',
+      [
+        ['write', 'jjjj'],
+        ['write', 'o'],
+        ['sleep', 0.5],
+        ['write', 'x\r'],
+        ['sleep', 1],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { cwd: repo, args: ['-f', 'HEAD'], env: { SKEPSIS_EDIT: command } },
+    )
+    expect(readFileSync(args, 'utf8')).toBe(`${join(repo, 'a.ts')} 2 x\n`)
+    // The frame before quitting shows the edit.
+    const last = r.raw.lastIndexOf(LEAVE)
+    const before = await screenOf(r.raw.slice(0, last), 30, 100)
+    expect(before.some((l) => l.includes('const c = 4'))).toBeTruthy()
+    // q quit, which it reads only in raw mode, and the terminal was put back.
+    expect(r.exit).toBe(0)
+    expect(r.raw.endsWith(LEAVE)).toBeTruthy()
+    // The alternate screen stayed up while the command ran, so only quitting left it.
+    expect(r.raw.split('\x1b[?1049l').length).toBe(2)
+  })
+
+  it('ctrl-c during the edit command interrupts it without killing skepsis', async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'skepsis-tui-edit-sigint-')))
+    execFileSync('git', ['init', '-q', repo])
+    writeFileSync(join(repo, 'a.ts'), 'const a = 1\n')
+    execFileSync('git', ['add', 'a.ts'], { cwd: repo })
+    execFileSync(
+      'git',
+      ['-c', 'user.name=test', '-c', 'user.email=test@test', 'commit', '-qm', 'init'],
+      { cwd: repo },
+    )
+    writeFileSync(join(repo, 'a.ts'), 'const a = 2\n')
+    const r = await runPty(
+      '/dev/null',
+      [
+        ['write', 'o'],
+        ['sleep', 0.5],
+        ['write', '\x03'],
+        ['sleep', 0.5],
+        ['write', 'q'],
+        ['wait', 3],
+      ],
+      { cwd: repo, args: ['-f', 'HEAD'], env: { SKEPSIS_EDIT: ': "$1"; exec sleep 10' } },
+    )
+    const last = r.raw.lastIndexOf(LEAVE)
+    const before = await screenOf(r.raw.slice(0, last), 30, 100)
+    expect(status(before)).toContain('The edit command was killed (SIGINT)')
+    expect(r.exit).toBe(0)
+    expect(r.raw.endsWith(LEAVE)).toBeTruthy()
+  })
+
   it('writes a working-copy <review> comment with c and resolves it with R', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'skepsis-tui-wc-'))
     const git = (...args: string[]) =>
