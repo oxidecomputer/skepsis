@@ -28,6 +28,14 @@ export interface ThemeResponse {
   theme: ThemeMode
 }
 
+/** How the page lays out the diff: 'responsive' is split when the window is
+ *  wide enough and unified otherwise. The page starts in the one it's given
+ *  (the CLI's --split-mode or the library's `splitMode`), and `s` cycles
+ *  through them in this order. */
+export const SPLIT_MODES = ['responsive', 'unified'] as const
+export type SplitMode = (typeof SPLIT_MODES)[number]
+export const DEFAULT_SPLIT_MODE: SplitMode = 'responsive'
+
 /** Loopback host names. --send requires --host to be one of them, and /api/send
  *  rejects requests with any other Host header. */
 export const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -152,6 +160,8 @@ export interface DiffResponse {
   send: boolean
   /** Tab width in columns, from --tab-size or SKEPSIS_TAB_SIZE */
   tabSize: number
+  /** The split mode the page starts in, from --split-mode or SKEPSIS_SPLIT_MODE */
+  splitMode: SplitMode
   viewed: ViewedMap
   /** Per-file comment syntax, shown in the comment form. An empty prefix
    *  means the format has no comment syntax (e.g. plain text); null means the

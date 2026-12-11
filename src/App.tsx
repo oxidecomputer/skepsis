@@ -47,7 +47,12 @@ import type {
   LineAnnotation,
   SelectedLineRange,
 } from '@pierre/diffs'
-import { THEME_MODES, TOKEN_HEADER } from '../shared/types.ts'
+import {
+  DEFAULT_SPLIT_MODE,
+  SPLIT_MODES,
+  THEME_MODES,
+  TOKEN_HEADER,
+} from '../shared/types.ts'
 import { mergeDuplicateFiles } from './diffFiles.ts'
 import { lineChanges, lineContext } from '../shared/lineContext.ts'
 import type { CommentRequest } from '../shared/schemas.ts'
@@ -57,6 +62,7 @@ import type {
   ErrorResponse,
   FileContentsResponse,
   SendInput,
+  SplitMode,
   ThemeMode,
   ThemeResponse,
   ViewedMap,
@@ -1679,9 +1685,6 @@ function LineCounts({
   )
 }
 
-type SplitMode = 'responsive' | 'unified'
-const SPLIT_CYCLE: SplitMode[] = ['responsive', 'unified']
-
 /** The file pinned to the top of the viewport: the last item whose top edge is
  *  at or above the scroll offset (4px slop so a header sitting flush still
  *  counts). Returns null only when there are no items. */
@@ -1703,9 +1706,8 @@ function topFileName(
 function DiffView() {
   const isWide = useMediaQuery(wideQuery)
   const isNarrow = useMediaQuery(narrowQuery)
-  const [splitMode, setSplitMode] = useState<SplitMode>('responsive')
-  const diffStyle: 'split' | 'unified' =
-    splitMode === 'responsive' && isWide ? 'split' : 'unified'
+  // Null until `s` is pressed, so the page starts in the server's split mode
+  const [chosenSplitMode, setSplitMode] = useState<SplitMode | null>(null)
   const { toast, showToast } = useToast()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   // The stored sidebar preference applies at wider widths. On a phone the tree
@@ -1776,6 +1778,9 @@ function DiffView() {
     // rarely fixes. Retrying would only hold off the error for several seconds.
     retry: false,
   })
+  const splitMode = chosenSplitMode ?? data?.splitMode ?? DEFAULT_SPLIT_MODE
+  const diffStyle: 'split' | 'unified' =
+    splitMode === 'responsive' && isWide ? 'split' : 'unified'
 
   // Ask whether the diff changed while the page is visible (React Query skips
   // the interval while the document is hidden, and refetches as soon as it's
@@ -3142,15 +3147,14 @@ function DiffView() {
         case 's': {
           if (showHelp || composing) break
           e.preventDefault()
-          setSplitMode((prev) => {
-            const next = SPLIT_CYCLE[(SPLIT_CYCLE.indexOf(prev) + 1) % SPLIT_CYCLE.length]!
-            showToast(
-              <>
-                Split mode: <code>{next}</code>
-              </>,
-            )
-            return next
-          })
+          const next =
+            SPLIT_MODES[(SPLIT_MODES.indexOf(splitMode) + 1) % SPLIT_MODES.length]!
+          setSplitMode(next)
+          showToast(
+            <>
+              Split mode: <code>{next}</code>
+            </>,
+          )
           break
         }
         case 'E': {
@@ -3256,6 +3260,7 @@ function DiffView() {
     refreshDiff,
     send,
     sendMutation,
+    splitMode,
   ])
 
   // Error before loading: on a failed fetch react-query settles with `data`

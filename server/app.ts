@@ -34,7 +34,7 @@ import {
   fileContentsQuerySchema,
   themeRequestSchema,
 } from '../shared/schemas.ts'
-import { DEFAULT_TAB_SIZE, TOKEN_HEADER } from '../shared/types.ts'
+import { DEFAULT_SPLIT_MODE, DEFAULT_TAB_SIZE, TOKEN_HEADER } from '../shared/types.ts'
 import type {
   DiffHashResponse,
   DiffResponse,
@@ -42,6 +42,7 @@ import type {
   OkResponse,
   ErrorResponse,
   ThemeResponse,
+  SplitMode,
 } from '../shared/types.ts'
 
 export interface BuildOptions {
@@ -60,6 +61,8 @@ export interface BuildOptions {
   guard?: boolean
   /** Tab width in columns (default: DEFAULT_TAB_SIZE) */
   tabSize?: number
+  /** The split mode the page starts in (default: DEFAULT_SPLIT_MODE) */
+  splitMode?: SplitMode
 }
 
 /** A fetch handler for the page and its API, rooted at `/` */
@@ -75,7 +78,7 @@ export interface App {
 export async function buildApp(opts: BuildOptions): Promise<App> {
   const { diffSource, cwd, send, guard = true } = opts
   const poll = (opts.poll ?? true) && !(diffSource.vcs === null && diffSource.once)
-  const { tabSize = DEFAULT_TAB_SIZE } = opts
+  const { tabSize = DEFAULT_TAB_SIZE, splitMode = DEFAULT_SPLIT_MODE } = opts
   // The paths in the latest diff. A request's path is joined onto the repo
   // directory, so the routes that read or write files only take one of these:
   // `../` could otherwise reach anything the process can.
@@ -146,6 +149,7 @@ export async function buildApp(opts: BuildOptions): Promise<App> {
       poll,
       send: !!send,
       tabSize,
+      splitMode,
       viewed,
       commentSyntaxes,
       generated,

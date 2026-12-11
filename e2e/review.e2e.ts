@@ -28,6 +28,23 @@ test('renders the diff', async ({ page }) => {
   await expect(page.getByText('world')).toBeVisible()
 })
 
+test.describe('with --split-mode unified', () => {
+  test.use({ cliArgs: ['--split-mode', 'unified'] })
+
+  test('starts unified on a wide window, and s still toggles', async ({ page }) => {
+    const unified = page.locator('code[data-unified]')
+    const split = page.locator('code[data-additions]')
+    await expect(unified.first()).toBeVisible()
+    await expect(split).toHaveCount(0)
+
+    // The test window is wide enough for responsive to mean split.
+    await page.keyboard.press('s')
+    await expect(page.getByText('Split mode:')).toContainText('responsive')
+    await expect(split.first()).toBeVisible()
+    await expect(unified).toHaveCount(0)
+  })
+})
+
 test('the header shows the directory and copies its path', async ({ page, repo }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
