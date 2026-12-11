@@ -15,7 +15,12 @@ import { promisify } from 'node:util'
 import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typings'
 import { buildDiffSource, detectVcs } from './core/diffSource.ts'
 import { urlOpenCommand } from './core/openCommand.ts'
-import { DEFAULT_TAB_SIZE, LOOPBACK } from './shared/types.ts'
+import {
+  DEFAULT_SPLIT_MODE,
+  DEFAULT_TAB_SIZE,
+  LOOPBACK,
+  SPLIT_MODES,
+} from './shared/types.ts'
 import type { DiffSource, PatchSource } from './shared/types.ts'
 
 function parsePort(value: string): number {
@@ -76,6 +81,15 @@ const program = new Command()
       .env('SKEPSIS_TAB_SIZE')
       .argParser(parseTabSize)
       .default(DEFAULT_TAB_SIZE),
+  )
+  .addOption(
+    new Option(
+      '--split-mode <mode>',
+      'how the page lays out the diff when it opens (responsive: split on wide windows)',
+    )
+      .env('SKEPSIS_SPLIT_MODE')
+      .choices(SPLIT_MODES)
+      .default(DEFAULT_SPLIT_MODE),
   )
   .addOption(
     new Option(
@@ -175,6 +189,7 @@ async function startTui() {
     port: '--port',
     open: '--no-open',
     openCmd: '--open-cmd',
+    splitMode: '--split-mode',
   }
   const given = Object.entries(browserFlags).filter(
     ([key]) => program.getOptionValueSource(key as keyof typeof opts) === 'cli',
@@ -264,6 +279,7 @@ async function startBrowser() {
     poll: opts.poll,
     send,
     tabSize: opts.tabSize,
+    splitMode: opts.splitMode,
   }).catch((err: Error) => {
     console.error(err.message)
     return cleanup(1)

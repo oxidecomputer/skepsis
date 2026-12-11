@@ -89,6 +89,10 @@ examples below.
   ignores `--open-cmd` because Vite opens the page itself.
 - Tabs are two columns wide by default. Pass `--tab-size <columns>` (or set
   `SKEPSIS_TAB_SIZE` in the environment) to change that.
+- The page shows a split diff when the window is wide enough and a unified one
+  otherwise. Pass `--split-mode unified` (or set `SKEPSIS_SPLIT_MODE=unified`)
+  to start it in unified mode at any width. `s` switches between the two modes
+  either way.
 
 ### jj examples
 
@@ -172,8 +176,8 @@ show`, or `jj interdiff` (on Linux, or macOS with Node 26+), skepsis inspects
 its parent process so `r`, polling, and `--send` metadata work just like
 standalone mode and the web UI.
 
-Browser-only flags (`--host`, `--port`, `--no-open`, `--open-cmd`, and `--dev`)
-can't be combined with `--tui`. See
+Browser-only flags (`--host`, `--port`, `--no-open`, `--open-cmd`,
+`--split-mode`, and `--dev`) can't be combined with `--tui`. See
 [Optional: TUI mode as diff pager](#optional-tui-mode-as-diff-pager) above for
 jj and git pager setup.
 

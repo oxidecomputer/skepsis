@@ -110,6 +110,27 @@ describe('--tab-size', () => {
   })
 })
 
+describe('--split-mode', () => {
+  it('takes the flag over SKEPSIS_SPLIT_MODE over the default', async () => {
+    const set = { ...process.env, SKEPSIS_SPLIT_MODE: 'unified' }
+    expect((await fetchDiff(['-r', '@'])).splitMode).toBe('responsive')
+    expect((await fetchDiff(['-r', '@'], set)).splitMode).toBe('unified')
+    expect(
+      (await fetchDiff(['-r', '@', '--split-mode', 'responsive'], set)).splitMode,
+    ).toBe('responsive')
+  })
+
+  it("can't be combined with --tui", async () => {
+    const tui = await exec('node', [CLI, '--tui', '--split-mode', 'unified', '-r', '@'], {
+      cwd: repo,
+    }).catch((error: { code: number; stderr: string }) => error)
+    expect(tui).toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("--tui can't be combined with --split-mode"),
+    })
+  })
+})
+
 describe('--interdiff', () => {
   it("serves the change's interdiff without upstream changes", async () => {
     const data = await fetchDiff(['--interdiff', '-f', oldCommit, '-t', newCommit])

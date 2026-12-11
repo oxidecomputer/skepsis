@@ -19,7 +19,7 @@ import type { App } from './server/app.ts'
 import { buildDiffSource, detectVcs, repoRoot } from './core/diffSource.ts'
 import { callSend } from './core/send.ts'
 import type { SendFunction, SendPayload } from './core/send.ts'
-import type { DiffSource } from './shared/types.ts'
+import type { DiffSource, SplitMode } from './shared/types.ts'
 
 export type { App, SendFunction, SendPayload }
 
@@ -39,6 +39,9 @@ interface CommonOptions {
   poll?: boolean
   /** Tab width in columns. Default 2 */
   tabSize?: number
+  /** The split mode the page starts in, as the CLI's --split-mode takes it.
+   *  Default 'responsive': split on wide windows, unified on narrow ones */
+  splitMode?: SplitMode
 }
 
 /** A diff that skepsis runs jj or git for */
@@ -87,8 +90,18 @@ type LooseOptions = Omit<DiffOptions, 'patch' | 'label'> &
  *  root, on a combination of options the CLI refuses, or if the diff command
  *  fails or the patch isn't a unified diff, which it checks once to find out */
 export async function createApp(opts: AppOptions): Promise<App> {
-  const { cwd, patch, label, send, sendTimeoutMs, guard, poll, tabSize, ...flags } =
-    opts as LooseOptions
+  const {
+    cwd,
+    patch,
+    label,
+    send,
+    sendTimeoutMs,
+    guard,
+    poll,
+    tabSize,
+    splitMode,
+    ...flags
+  } = opts as LooseOptions
   let diffSource: DiffSource
   if (patch !== undefined) {
     const given = Object.entries(flags).flatMap(([key, value]) =>
@@ -117,6 +130,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     guard,
     poll,
     tabSize,
+    splitMode,
     send: send && ((payload) => callSend(send, payload, sendTimeoutMs)),
   })
 }
