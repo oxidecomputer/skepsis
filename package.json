@@ -52,7 +52,7 @@
     "@xterm/headless": "^6.0.0",
     "commander": "^15.0.0",
     "get-east-asian-width": "^1.7.0",
-    "hono": "^4.13.8",
+    "hono": "^4.13.28",
     "linguist-languages": "^9.5.0",
     "oxfmt": "^0.68.0",
     "oxlint": "^1.83.0",
